@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 import '../../app/router/route_names.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/theme_mode_provider.dart';
+import '../i18n/app_language.dart';
 import '../services/supabase_service.dart';
 import '../utils/error_mapper.dart';
 import 'app_toast.dart';
@@ -187,16 +188,18 @@ class NavItem {
   final String? matchPrefix;
 }
 
+// Simple words first: Home, Homes, Rent, Repairs. Everything else is
+// one tap away in the sidebar / More sheet.
 const shellNav = <NavItem>[
-  NavItem('Dashboard', Icons.dashboard_outlined, RouteName.dashboard),
-  NavItem('Properties', Icons.home_work_outlined, RouteName.propertyListing,
+  NavItem('Home', Icons.home_outlined, RouteName.dashboard),
+  NavItem('Homes', Icons.home_work_outlined, RouteName.propertyListing,
       matchPrefix: '/properties'),
-  NavItem('Applications', Icons.assignment_outlined, RouteName.myApplications),
-  NavItem('Payments', Icons.payments_outlined, RouteName.paymentHistory),
-  NavItem('Maintenance', Icons.build_outlined, RouteName.maintenanceList),
-  NavItem(
-      'Notifications', Icons.notifications_outlined, RouteName.notifications),
+  NavItem('Rent', Icons.payments_outlined, RouteName.paymentHistory),
+  NavItem('Repairs', Icons.build_outlined, RouteName.maintenanceList),
+  NavItem('Requests', Icons.assignment_outlined, RouteName.myApplications),
+  NavItem('Alerts', Icons.notifications_outlined, RouteName.notifications),
   NavItem('Messages', Icons.chat_bubble_outline, RouteName.messages),
+  NavItem('Reports', Icons.bar_chart_outlined, RouteName.reports),
   NavItem('Profile', Icons.person_outline, RouteName.profile),
   NavItem('Settings', Icons.settings_outlined, RouteName.settings),
 ];
@@ -398,7 +401,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             for (final n in items)
               ListTile(
                 leading: Icon(n.icon),
-                title: Text(n.label),
+                title: Text(ref.read(appLanguageProvider).t(n.label)),
                 selected: _active(n),
                 onTap: () {
                   Navigator.pop(sheetContext);
@@ -440,42 +443,51 @@ class _AppShellState extends ConsumerState<AppShell> {
     final cs = Theme.of(context).colorScheme;
     return Container(
       height: 64,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 24),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 24),
       decoration: BoxDecoration(
           color: cs.surface,
           border: Border(bottom: BorderSide(color: cs.outlineVariant))),
       child: Row(children: [
-        // Flexible search: shrinks instead of overflowing narrow widths.
-        Flexible(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 340),
-            child: TextField(
-              controller: _searchCtrl,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'Search properties…',
-                prefixIcon:
-                    Icon(Icons.search, size: 19, color: cs.onSurfaceVariant),
-                suffixIcon: _searchCtrl.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() {});
-                        },
-                      ),
-                fillColor: cs.surfaceContainerLow,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        if (compact)
+          IconButton(
+            tooltip: 'Search homes',
+            icon: Icon(Icons.search, color: cs.onSurfaceVariant),
+            onPressed: () => context.go(RouteName.propertyListing),
+          )
+        else
+          // Flexible search: shrinks instead of overflowing narrow widths.
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 340),
+              child: TextField(
+                controller: _searchCtrl,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Search properties…',
+                  prefixIcon:
+                      Icon(Icons.search, size: 19, color: cs.onSurfaceVariant),
+                  suffixIcon: _searchCtrl.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() {});
+                          },
+                        ),
+                  fillColor: cs.surfaceContainerLow,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                ),
+                onChanged: (_) => setState(() {}),
+                onSubmitted: _submitSearch,
               ),
-              onChanged: (_) => setState(() {}),
-              onSubmitted: _submitSearch,
             ),
           ),
-        ),
         const Spacer(),
+        LanguageToggleButton(compact: compact),
+        const SizedBox(width: 6),
         const ThemeModeMenuButton(),
         IconButton(
           tooltip: 'Notifications',
@@ -515,9 +527,12 @@ class _AppShellState extends ConsumerState<AppShell> {
           selectedIndex: idx < 0 ? 4 : idx,
           destinations: [
             for (final n in primary)
-              NavigationDestination(icon: Icon(n.icon), label: n.label),
-            const NavigationDestination(
-                icon: Icon(Icons.more_horiz), label: 'More'),
+              NavigationDestination(
+                  icon: Icon(n.icon),
+                  label: ref.watch(appLanguageProvider).t(n.label)),
+            NavigationDestination(
+                icon: const Icon(Icons.more_horiz),
+                label: ref.watch(appLanguageProvider).t('More')),
           ],
           onDestinationSelected: (i) {
             if (i < primary.length) {
@@ -591,7 +606,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                                             : Theme.of(context)
                                                 .colorScheme
                                                 .onSurfaceVariant),
-                                    title: Text(n.label,
+                                    title: Text(
+                                        ref
+                                            .watch(appLanguageProvider)
+                                            .t(n.label),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(

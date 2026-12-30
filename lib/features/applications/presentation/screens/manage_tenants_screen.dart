@@ -317,9 +317,8 @@ class ManageTenantsScreen extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Share this code or link with ${invite.tenantName} '
-                  '(${invite.email}). They sign in, open Accept Invite and '
-                  'enter the code.'),
+              Text('Share this code or link with ${invite.tenantName}. '
+                  'They sign in, open Accept Invite and enter the code.'),
               const SizedBox(height: 16),
               const Text('Invite code',
                   style: TextStyle(fontWeight: FontWeight.w700)),
@@ -800,7 +799,7 @@ class _InviteTenantFormScreenState
   String? _propertyId;
   DateTime _startDate = DateTime.now();
   DateTime? _endDate;
-  int _validDays = 7;
+  final int _validDays = 14;
   bool _saving = false;
   String? _error;
 
@@ -849,6 +848,11 @@ class _InviteTenantFormScreenState
           title: 'No property selected');
       return;
     }
+    if (_phoneCtrl.text.trim().isEmpty && _emailCtrl.text.trim().isEmpty) {
+      AppToast.warning('Add tenant phone or email — one is enough.',
+          title: 'Phone or email needed');
+      return;
+    }
     if (_endDate != null && !_endDate!.isAfter(_startDate)) {
       AppToast.warning('End date must be after the start date.',
           title: 'Check the dates');
@@ -869,13 +873,16 @@ class _InviteTenantFormScreenState
                 'landlord_id': uid,
                 'property_id': propertyId,
                 'tenant_name': _nameCtrl.text.trim(),
-                'email': _emailCtrl.text.trim().toLowerCase(),
+                'email': _emailCtrl.text.trim().isEmpty
+                    ? null
+                    : _emailCtrl.text.trim().toLowerCase(),
                 'phone': _phoneCtrl.text.trim().isEmpty
                     ? null
                     : _phoneCtrl.text.trim(),
                 'token': _generateToken(),
                 'monthly_rent': num.parse(_rentCtrl.text.trim()),
-                'security_deposit': num.parse(_depositCtrl.text.trim()),
+                'security_deposit': num.tryParse(_depositCtrl.text.trim()) ??
+                    num.parse(_rentCtrl.text.trim()),
                 'start_date': _date(_startDate),
                 'end_date': _endDate == null ? null : _date(_endDate),
                 'status': 'pending',
@@ -926,16 +933,21 @@ class _InviteTenantFormScreenState
   Widget build(BuildContext context) {
     final propertiesAsync = ref.watch(myPropertiesProvider);
     final properties = propertiesAsync.valueOrNull ?? const <PropertyModel>[];
-    // Default to the first property (and its rent/deposit) once loaded.
     if (_propertyId == null && properties.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _propertyId == null) _selectProperty(properties.first);
       });
     }
+    InputDecoration deco(String label, {String? hint, IconData? icon}) =>
+        InputDecoration(
+            labelText: label,
+            hintText: hint,
+            prefixIcon: icon == null ? null : Icon(icon),
+            border: const OutlineInputBorder());
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Add / Invite Tenant'),
+        title: const Text('Add Tenant / भाडावाल थप्नुहोस्'),
         leading: IconButton(
           tooltip: 'Close',
           icon: const Icon(Icons.close),
@@ -950,9 +962,10 @@ class _InviteTenantFormScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('Create an invite code for your tenant. They '
-                    'sign in with the invited email and accept the invite '
-                    'to start their lease.'),
+                const Text(
+                    'Only 5 things: name, phone, home, rent, start date. '
+                    'Then tap Save — invite code is ready to share.',
+                    style: TextStyle(fontSize: 16)),
                 const SizedBox(height: 16),
                 if (_error != null) ...[
                   Container(
@@ -965,6 +978,25 @@ class _InviteTenantFormScreenState
                   ),
                   const SizedBox(height: 16),
                 ],
+                TextFormField(
+                  controller: _nameCtrl,
+                  autofocus: true,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: deco('Tenant name / भाडावालको नाम *',
+                      icon: Icons.person_outline),
+                  validator: Validators.fullName,
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: deco('Phone / फोन नम्बर',
+                      hint: '98XXXXXXXX', icon: Icons.phone_outlined),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? null
+                      : Validators.phone(v),
+                ),
+                const SizedBox(height: 14),
                 propertiesAsync.when(
                   data: (_) {
                     if (properties.isEmpty) {
@@ -977,9 +1009,7 @@ class _InviteTenantFormScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('You have no properties yet. Add a '
-                                'property first, then invite a tenant to '
-                                'it.'),
+                            const Text('First add your home, then add tenant.'),
                             const SizedBox(height: 8),
                             FilledButton.icon(
                               onPressed: () {
@@ -987,31 +1017,28 @@ class _InviteTenantFormScreenState
                                 context.go(RouteName.addProperty);
                               },
                               icon: const Icon(Icons.add_home_outlined),
-                              label: const Text('Add a property'),
+                              label: const Text('Add Property / घर थप्नुहोस्'),
                             ),
                           ],
                         ),
                       );
                     }
                     return InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Property *',
-                        border: OutlineInputBorder(),
-                      ),
+                      decoration:
+                          deco('Home / घर *', icon: Icons.home_outlined),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
                           value: properties.any((p) => p.id == _propertyId)
                               ? _propertyId
                               : null,
                           isExpanded: true,
-                          hint: const Text('Choose a property'),
+                          hint: const Text('Choose home'),
                           items: [
                             for (final p in properties)
                               DropdownMenuItem(
                                 value: p.id,
                                 child: Text(
-                                  '${p.title} · '
-                                  '${_money(p.monthlyRent)}/month',
+                                  '${p.title} · ${_money(p.monthlyRent)}/month',
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -1033,135 +1060,86 @@ class _InviteTenantFormScreenState
                     onRetry: () => ref.invalidate(myPropertiesProvider),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 TextFormField(
-                  controller: _nameCtrl,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                      labelText: 'Tenant full name *',
-                      border: OutlineInputBorder()),
-                  validator: Validators.fullName,
+                  controller: _rentCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: deco('Monthly rent Rs / मासिक भाडा *',
+                      icon: Icons.payments_outlined),
+                  validator: (v) {
+                    final amount = num.tryParse((v ?? '').trim());
+                    if (amount == null || amount <= 0) {
+                      return 'Enter rent above 0';
+                    }
+                    return null;
+                  },
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                      labelText: 'Tenant email *',
-                      hintText: 'The email they will sign in with',
-                      border: OutlineInputBorder()),
-                  validator: Validators.email,
+                const SizedBox(height: 14),
+                _DateField(
+                  label: 'Start date / सुरु मिति *',
+                  value: _date(_startDate),
+                  onTap: _saving ? null : () => _pickDate(isStart: true),
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                      labelText: 'Tenant phone (optional)',
-                      border: OutlineInputBorder()),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? null
-                      : Validators.phone(v),
-                ),
-                const SizedBox(height: 16),
-                Row(
+                const SizedBox(height: 8),
+                ExpansionTile(
+                  title: const Text('More (optional) / थप (ऐच्छिक)'),
+                  subtitle: const Text('Email, deposit, end date'),
+                  childrenPadding: const EdgeInsets.only(bottom: 12),
                   children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _rentCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        decoration: const InputDecoration(
-                            labelText: 'Monthly rent (Rs) *',
-                            border: OutlineInputBorder()),
-                        validator: (v) {
-                          final amount = num.tryParse((v ?? '').trim());
-                          if (amount == null || amount <= 0) {
-                            return 'Enter rent above 0';
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _depositCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        decoration: const InputDecoration(
-                            labelText: 'Security deposit (Rs) *',
-                            border: OutlineInputBorder()),
-                        validator: (v) {
-                          final amount = num.tryParse((v ?? '').trim());
-                          if (amount == null || amount < 0) {
-                            return 'Enter 0 or more';
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _DateField(
-                        label: 'Lease start date *',
-                        value: _date(_startDate),
-                        onTap: _saving ? null : () => _pickDate(isStart: true),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _DateField(
-                        label: 'Lease end date (optional)',
-                        value:
-                            _endDate == null ? 'Select date' : _date(_endDate),
-                        onTap: _saving ? null : () => _pickDate(isStart: false),
-                        onClear: _endDate == null || _saving
-                            ? null
-                            : () => setState(() => _endDate = null),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Invite valid for',
-                    border: OutlineInputBorder(),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value: _validDays,
-                      isExpanded: true,
-                      items: const [
-                        DropdownMenuItem(value: 3, child: Text('3 days')),
-                        DropdownMenuItem(value: 7, child: Text('7 days')),
-                        DropdownMenuItem(value: 14, child: Text('14 days')),
-                        DropdownMenuItem(value: 30, child: Text('30 days')),
-                      ],
-                      onChanged: _saving
+                    TextFormField(
+                      controller: _emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      decoration:
+                          deco('Email (optional)', icon: Icons.mail_outline),
+                      validator: (v) => (v == null || v.trim().isEmpty)
                           ? null
-                          : (days) => setState(() => _validDays = days ?? 7),
+                          : Validators.email(v),
                     ),
-                  ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _depositCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: deco('Deposit Rs (blank = 1 month rent)'),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return null;
+                        final amount = num.tryParse(v.trim());
+                        if (amount == null || amount < 0) {
+                          return 'Enter 0 or more';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    _DateField(
+                      label: 'End date (optional)',
+                      value: _endDate == null ? 'Select date' : _date(_endDate),
+                      onTap: _saving ? null : () => _pickDate(isStart: false),
+                      onClear: _endDate == null || _saving
+                          ? null
+                          : () => setState(() => _endDate = null),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
                 FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(60),
+                      textStyle: const TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.w700)),
                   onPressed: _saving || properties.isEmpty
                       ? null
                       : () => _submit(properties),
                   icon: _saving
                       ? const SizedBox(
-                          height: 18,
-                          width: 18,
+                          height: 20,
+                          width: 20,
                           child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.send_outlined),
-                  label: Text(_saving ? 'Creating invite…' : 'Create invite'),
+                      : const Icon(Icons.check_circle_outline, size: 26),
+                  label: Text(
+                      _saving ? 'Saving…' : 'Save + Invite / सेभ + निम्तो'),
                 ),
               ],
             ),

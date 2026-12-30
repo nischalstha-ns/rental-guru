@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/router/route_names.dart';
+import '../../../../core/i18n/app_language.dart';
 import '../../../../core/widgets/stitch.dart';
 import '../leases/domain/providers/lease_provider.dart';
 import '../maintenance/domain/providers/maintenance_provider.dart';
@@ -26,6 +27,7 @@ class LandlordDashboardScreen extends ConsumerWidget {
     final maintenance = ref.watch(maintenanceRequestsProvider);
     final leases = ref.watch(myLeasesProvider);
     final theme = Theme.of(context);
+    final lang = ref.watch(appLanguageProvider);
 
     String count<T>(AsyncValue<List<T>> v) => v.when(
         data: (l) => '${l.length}', loading: () => '…', error: (_, __) => '—');
@@ -73,10 +75,59 @@ class LandlordDashboardScreen extends ConsumerWidget {
           padding: const EdgeInsets.all(20),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            Text('Landlord Dashboard', style: theme.textTheme.headlineMedium),
+            Text(lang.t('Home'), style: theme.textTheme.headlineMedium),
             const SizedBox(height: 4),
-            Text('Properties, tenants and collections at a glance.',
+            Text(
+                lang == AppLanguage.ne
+                    ? 'घर, भाडावाल र भाडा — सबै एकै ठाउँमा।'
+                    : 'Your homes, tenants and rent — all in one place.',
                 style: theme.textTheme.bodySmall),
+            const SizedBox(height: 16),
+            // Big, plain buttons: the four things a landlord does most.
+            LayoutBuilder(builder: (c, con) {
+              final cols = con.maxWidth >= 720 ? 4 : 2;
+              final actions = <(IconData, String, String)>[
+                (
+                  Icons.person_add_alt_outlined,
+                  lang.t('Add Tenant'),
+                  RouteName.tenantList
+                ),
+                (
+                  Icons.add_home_outlined,
+                  lang.t('Add Property'),
+                  RouteName.addProperty
+                ),
+                (
+                  Icons.payments_outlined,
+                  lang.t('Rent'),
+                  RouteName.paymentTracking
+                ),
+                (
+                  Icons.bar_chart_outlined,
+                  lang.t('Reports'),
+                  RouteName.reports
+                ),
+              ];
+              return GridView.count(
+                crossAxisCount: cols,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                mainAxisExtent: 84,
+                children: [
+                  for (final (icon, label, route) in actions)
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                          textStyle: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w700)),
+                      onPressed: () => context.push(route),
+                      icon: Icon(icon, size: 26),
+                      label: Text(label, textAlign: TextAlign.center),
+                    ),
+                ],
+              );
+            }),
             const SizedBox(height: 18),
             LayoutBuilder(builder: (c, con) {
               final cols = con.maxWidth >= 900
@@ -90,7 +141,7 @@ class LandlordDashboardScreen extends ConsumerWidget {
                 physics: const NeverScrollableScrollPhysics(),
                 crossAxisSpacing: 14,
                 mainAxisSpacing: 14,
-                mainAxisExtent: 132,
+                mainAxisExtent: 152,
                 children: [
                   KpiCard(
                       label: 'My properties — $occupancy',
@@ -127,7 +178,7 @@ class LandlordDashboardScreen extends ConsumerWidget {
               );
             }),
             const SizedBox(height: 22),
-            Text('Quick actions', style: theme.textTheme.titleMedium),
+            Text(lang.t('More'), style: theme.textTheme.titleMedium),
             const SizedBox(height: 12),
             Wrap(spacing: 10, runSpacing: 10, children: [
               FilledButton.icon(

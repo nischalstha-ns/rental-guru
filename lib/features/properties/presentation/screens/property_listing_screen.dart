@@ -18,6 +18,8 @@ class PropertyListingScreen extends ConsumerStatefulWidget {
 class _PropertyListingScreenState extends ConsumerState<PropertyListingScreen> {
   final _searchCtrl = TextEditingController();
   String? _query; // null = follow the ?q= route parameter (header search)
+  String _filter = 'all'; // all | available | under15 | under25 | beds2
+  bool _sortLow = false;
 
   @override
   void dispose() {
@@ -58,20 +60,56 @@ class _PropertyListingScreenState extends ConsumerState<PropertyListingScreen> {
             onChanged: (v) => setState(() => _query = v),
           ),
         ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Row(children: [
+            for (final (value, label) in const [
+              ('all', 'All / सबै'),
+              ('available', 'Available'),
+              ('under15', 'Under Rs 15k'),
+              ('under25', 'Under Rs 25k'),
+              ('beds2', '2+ beds'),
+            ]) ...[
+              ChoiceChip(
+                label: Text(label),
+                selected: _filter == value,
+                onSelected: (_) => setState(() => _filter = value),
+              ),
+              const SizedBox(width: 8),
+            ],
+            FilterChip(
+              label: const Text('Rent: low first'),
+              selected: _sortLow,
+              onSelected: (v) => setState(() => _sortLow = v),
+            ),
+          ]),
+        ),
         Expanded(
           child: props.when(
             data: (d) {
-              final filtered = query.isEmpty
-                  ? d
-                  : d
-                      .where((p) => [
-                            p.title,
-                            p.city ?? '',
-                            p.addressLine ?? '',
-                            p.district ?? '',
-                            p.description ?? '',
-                          ].join(' ').toLowerCase().contains(query))
-                      .toList();
+              var filtered = d.where((p) {
+                final matchesQuery = query.isEmpty ||
+                    [
+                      p.title,
+                      p.city ?? '',
+                      p.addressLine ?? '',
+                      p.district ?? '',
+                      p.description ?? '',
+                    ].join(' ').toLowerCase().contains(query);
+                final matchesFilter = switch (_filter) {
+                  'available' =>
+                    p.availabilityStatus.toLowerCase().contains('avail'),
+                  'under15' => p.monthlyRent <= 15000,
+                  'under25' => p.monthlyRent <= 25000,
+                  'beds2' => (p.bedrooms ?? 0) >= 2,
+                  _ => true,
+                };
+                return matchesQuery && matchesFilter;
+              }).toList();
+              if (_sortLow) {
+                filtered.sort((a, b) => a.monthlyRent.compareTo(b.monthlyRent));
+              }
               if (filtered.isEmpty) {
                 return RefreshIndicator(
                   onRefresh: () async =>

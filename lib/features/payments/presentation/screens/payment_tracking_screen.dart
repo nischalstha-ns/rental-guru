@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
@@ -51,9 +52,48 @@ class PaymentTrackingScreen extends ConsumerWidget {
   }
 }
 
+String paymentReceiptText(PaymentModel p) => [
+      'RENT GURU — Rent Receipt / भाडा रसिद',
+      'Amount: Rs ${p.amount.toStringAsFixed(0)}',
+      'Type: ${p.paymentType}',
+      'Status: ${p.paymentStatus}',
+      'Due date: ${p.dueDate.toString().split(' ').first}',
+      if (p.paidAt != null) 'Paid on: ${p.paidAt!.toString().split(' ').first}',
+      if (p.transactionReference != null && p.transactionReference!.isNotEmpty)
+        'Reference: ${p.transactionReference}',
+      'Receipt ID: ${p.id}',
+    ].join('\n');
+
 class PaymentCard extends StatelessWidget {
   final PaymentModel payment;
   const PaymentCard({super.key, required this.payment});
+
+  void _showReceipt(BuildContext context) {
+    final text = paymentReceiptText(payment);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.receipt_long_outlined, size: 36),
+        title: const Text('Rent Receipt / भाडा रसिद'),
+        content: SelectableText(text),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+              AppToast.success('Receipt copied. Paste to share.',
+                  title: 'Copied');
+            },
+            icon: const Icon(Icons.copy),
+            label: const Text('Copy receipt'),
+          ),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Done')),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isPaid = payment.paymentStatus == AppConstants.paymentStatusPaid;
@@ -65,7 +105,9 @@ class PaymentCard extends StatelessWidget {
     return Card(
         margin: const EdgeInsets.all(8),
         child: ListTile(
-            title: Text('Rs. ${payment.amount.toStringAsFixed(2)}'),
+            onTap: () => _showReceipt(context),
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: Text('Rs. ${payment.amount.toStringAsFixed(0)}'),
             subtitle: Text(
                 '${payment.dueDate.toString().split(' ').first} | ${payment.paymentType.capitalize()}'),
             trailing: Container(

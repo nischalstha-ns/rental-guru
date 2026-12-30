@@ -32,6 +32,7 @@ abstract final class RouteName {
   static const String messages = '/messages';
   static const String acceptInvite = '/accept-invite';
   static const String settings = '/settings';
+  static const String reports = '/reports';
 
   // Tenant
   static const String propertyListing = '/properties';

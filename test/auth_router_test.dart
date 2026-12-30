@@ -68,7 +68,7 @@ void main() {
             GoRoute(
                 path: '/dashboard',
                 builder: (_, __) =>
-                    const Scaffold(body: Center(child: Text('Home')))),
+                    const Scaffold(body: Center(child: Text('Welcome')))),
             GoRoute(
                 path: '/properties',
                 builder: (_, __) => const Scaffold(body: Text('Properties'))),
@@ -93,7 +93,7 @@ void main() {
         child: MaterialApp.router(routerConfig: router),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Welcome'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

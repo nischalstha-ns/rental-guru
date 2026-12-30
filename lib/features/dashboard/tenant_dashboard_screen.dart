@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
+import '../../../../core/i18n/app_language.dart';
 import '../../../../core/widgets/stitch.dart';
 import '../auth/domain/providers/auth_provider.dart';
 
@@ -11,8 +12,9 @@ class TenantDashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(authStateProvider);
     final name = state.value?.user?.email?.split('@').first ?? 'there';
+    final lang = ref.watch(appLanguageProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Dashboard'), actions: [
+      appBar: AppBar(title: Text(lang.t('Home')), actions: [
         IconButton(
             icon: const Icon(Icons.notifications_outlined),
             onPressed: () => context.push(RouteName.notifications)),
@@ -21,7 +23,10 @@ class TenantDashboardScreen extends ConsumerWidget {
         Text('Namaste, $name',
             style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 4),
-        Text('Your home, rent and requests at a glance.',
+        Text(
+            lang == AppLanguage.ne
+                ? 'तपाईंको घर, भाडा र मर्मत।'
+                : 'Your home, rent and repairs.',
             style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 18),
         if (state.hasValue && state.value?.verificationStatus != 'approved')
@@ -42,18 +47,18 @@ class TenantDashboardScreen extends ConsumerWidget {
                   : 1;
           final cards = [
             KpiCard(
-                label: 'Browse homes',
-                value: 'Properties',
+                label: 'Find a home',
+                value: lang.t('Homes'),
                 icon: Icons.home_work_outlined,
                 onTap: () => context.push(RouteName.propertyListing)),
             KpiCard(
-                label: 'Track requests',
-                value: 'Applications',
+                label: 'My requests',
+                value: lang.t('Requests'),
                 icon: Icons.assignment_outlined,
                 onTap: () => context.push(RouteName.myApplications)),
             KpiCard(
-                label: 'Rent history',
-                value: 'Payments',
+                label: 'Pay / see rent',
+                value: lang.t('Rent'),
                 icon: Icons.payments_outlined,
                 onTap: () => context.push(RouteName.paymentHistory)),
             KpiCard(
@@ -67,8 +72,8 @@ class TenantDashboardScreen extends ConsumerWidget {
                 icon: Icons.chat_bubble_outline,
                 onTap: () => context.push(RouteName.messages)),
             KpiCard(
-                label: 'Repairs',
-                value: 'Maintenance',
+                label: 'Something broken?',
+                value: lang.t('Repairs'),
                 icon: Icons.build_outlined,
                 onTap: () => context.push(RouteName.maintenanceList)),
           ];

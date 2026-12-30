@@ -248,7 +248,7 @@ class _StatsGrid extends StatelessWidget {
           crossAxisCount: columns,
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
-          mainAxisExtent: 168,
+          mainAxisExtent: 188,
         ),
         itemBuilder: (context, index) {
           final stat = stats[index];
@@ -425,7 +425,7 @@ class _PropertyGrid extends StatelessWidget {
           crossAxisCount: columns,
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
-          mainAxisExtent: 316,
+          mainAxisExtent: 344,
         ),
         itemBuilder: (context, index) {
           final property = properties[index];

@@ -16,6 +16,7 @@ import '../../features/admin/presentation/screens/admin_dashboard_screen.dart';
 import '../../features/settings_screen.dart';
 import '../../features/notifications_screen.dart';
 import '../../features/messages/messages_screen.dart';
+import '../../features/reports/report_screen.dart';
 import '../../features/tenants/accept_invite_screen.dart';
 import '../../features/properties/presentation/screens/property_listing_screen.dart';
 import '../../features/properties/presentation/screens/property_detail_screen.dart';
@@ -187,6 +188,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: RouteName.messages,
               builder: (_, __) => const MessagesScreen()),
+          GoRoute(
+              path: RouteName.reports,
+              builder: (_, __) => const ReportScreen()),
           GoRoute(
               path: RouteName.acceptInvite,
               builder: (_, state) => AcceptInviteScreen(
