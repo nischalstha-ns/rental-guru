@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 abstract class AppTheme {
   AppTheme._();
@@ -9,8 +9,7 @@ abstract class AppTheme {
   static ThemeData get lightTheme {
     final cs = const ColorScheme.light(
       brightness: Brightness.light, primary: _primary, onPrimary: Colors.white,
-      secondary: _primaryLight, surface: Color(0xFFFFFEF8),
-      background: Color(0xFFF5F2EB), error: Color(0xFFBA1A1A),
+      secondary: _primaryLight, surface: Color(0xFFFFFEF8), error: Color(0xFFBA1A1A),
     );
     return ThemeData(useMaterial3: true, brightness: Brightness.light, colorScheme: cs, fontFamily: 'Inter',
       scaffoldBackgroundColor: const Color(0xFFF5F2EB),
@@ -31,7 +30,7 @@ abstract class AppTheme {
   static ThemeData get darkTheme {
     final cs = const ColorScheme.dark(
       brightness: Brightness.dark, primary: _primaryLight, onPrimary: Colors.black,
-      secondary: _primary, surface: Color(0xFF1C1B1F), background: Color(0xFF141218), error: Color(0xFFFFB4AB),
+      secondary: _primary, surface: Color(0xFF1C1B1F), error: Color(0xFFFFB4AB),
     );
     return ThemeData(useMaterial3: true, brightness: Brightness.dark, colorScheme: cs, fontFamily: 'Inter',
       scaffoldBackgroundColor: const Color(0xFF141218),

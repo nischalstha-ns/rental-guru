@@ -17,7 +17,7 @@ class VerificationRepositoryImpl {
     try {
       final docId = const Uuid().v4();
       final bucket = AppConstants.bucketUserDocuments;
-      final objectPath = 'user_id_val/doc_id_val';
+      final objectPath = '$userId/$docId';
       await SupabaseService.storage.from(bucket).uploadBinary(
           objectPath, Uint8List(0), fileOptions: const FileOptions());
       await SupabaseService.client.from('user_documents').insert({

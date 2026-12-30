@@ -1,7 +1,45 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/errors/failure.dart';
+import '../../../../core/errors/result.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../../../core/utils/error_mapper.dart';
 import '../../data/models/maintenance_request_model.dart';
 
+class MaintenanceRepositoryImpl {
+  Future<Result<List<MaintenanceRequestModel>, Failure>> list() async {
+    try {
+      final data = await SupabaseService.client.from('maintenance_requests').select().order('created_at', ascending: false);
+      return Result.success((data as List).map((j) => MaintenanceRequestModel.fromJson(Map<String, dynamic>.from(j as Map))).toList());
+    } catch (e, st) { return Result.failure(ErrorMapper.mapError(e, st)); }
+  }
 
-final maintenanceRequestsProvider = FutureProvider<List<MaintenanceRequestModel>>((ref) async => []);
+  Future<Result<void, Failure>> create({required String description, required String priority, String? title, String? propertyId}) async {
+    try {
+      final uid = SupabaseService.currentUser?.id;
+      if (uid == null) return Result.failure(const Failure.auth('Please sign in.'));
+      var propId = propertyId;
+      if (propId == null) {
+        final leases = await SupabaseService.client.from('leases').select('property_id').eq('tenant_id', uid).eq('status', 'active').limit(1);
+        if ((leases as List).isEmpty) return Result.failure(const Failure.validation({'property': 'No active lease found. Maintenance requests need an active lease.'}));
+        propId = leases.first['property_id'] as String;
+      }
+      final cleanTitle = (title == null || title.trim().isEmpty)
+          ? description.trim().split('\n').first
+          : title.trim();
+      await SupabaseService.client.from('maintenance_requests').insert({
+        'property_id': propId, 'tenant_id': uid,
+        'title': cleanTitle.length > 255 ? cleanTitle.substring(0, 255) : cleanTitle,
+        'description': description.trim(),
+        'priority': priority == 'emergency' ? 'urgent' : priority,
+        'status': 'open',
+      });
+      return const Result.success(null);
+    } catch (e, st) { return Result.failure(ErrorMapper.mapError(e, st)); }
+  }
+}
 
-final maintenanceRepositoryProvider = Provider((ref) => throw UnimplementedError());
+final maintenanceRepositoryProvider = Provider<MaintenanceRepositoryImpl>((ref) => MaintenanceRepositoryImpl());
+final maintenanceRequestsProvider = FutureProvider<List<MaintenanceRequestModel>>((ref) async {
+  final result = await ref.read(maintenanceRepositoryProvider).list();
+  return result.fold((f) => throw f, (v) => v);
+});

@@ -1,11 +1,9 @@
-﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthException;
-import '../../../../core/errors/exceptions.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/errors/result.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/services/supabase_service.dart';
-import '../../data/models/auth_response.dart';
 import '../repositories/auth_repository.dart';
 
 
@@ -50,12 +48,15 @@ class AuthRepositoryImpl implements AuthRepository {
   }) async {
     if (password != confirmPassword) return Result.failure(Failure.validation({'confirmPassword': 'Passwords do not match'}));
     try {
-      final res = await SupabaseService.auth.signUp(email: email, password: password);
+      final safeRole = ['tenant', 'landlord', 'property_manager'].contains(role) ? role : 'tenant';
+      final res = await SupabaseService.auth.signUp(email: email, password: password, data: {'full_name': fullName, 'phone': phone, 'role': safeRole});
       if (res.user == null) return Result.failure(Failure.auth('Registration failed.'));
-      await SupabaseService.client.from('profiles').insert({
+      if (res.session != null) {
+        await SupabaseService.client.from('profiles').upsert({
         'id': res.user!.id, 'full_name': fullName, 'phone': phone,
-        'role': role, 'verification_status': 'not_submitted', 'account_status': 'active',
+        'role': safeRole, 'verification_status': 'not_submitted', 'account_status': 'active',
       });
+      }
       return const Result.success(null);
     } catch (e, st) {
       return Result.failure(ErrorMapper.mapError(e, st));

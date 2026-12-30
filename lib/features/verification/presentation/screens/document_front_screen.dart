@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
 import '../../../../core/widgets/loading_shimmer.dart';
-import '../../../../core/constants/app_constants.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 
 class DocumentFrontScreen extends ConsumerStatefulWidget {
@@ -37,7 +36,6 @@ class _DocumentFrontScreenState extends ConsumerState<DocumentFrontScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(appBar: AppBar(title: const Text('Upload Document Front')),
       body: SafeArea(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
         const Text('Take a clear photo of the front side of your document', textAlign: TextAlign.center),

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
@@ -38,7 +38,7 @@ class ProfileScreen extends ConsumerWidget {
             ListTile(leading: const Icon(Icons.lock_outline), title: const Text('Security'), trailing: const Icon(Icons.chevron_right), onTap: () {}),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: () async { await ref.read(authRepositoryProvider).signOut(); context.go(RouteName.login); },
+              onPressed: () async { await ref.read(authRepositoryProvider).signOut(); if (context.mounted) context.go(RouteName.login); },
               icon: const Icon(Icons.logout),
               label: const Text('Sign Out'),
               style: FilledButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error, backgroundColor: Theme.of(context).colorScheme.errorContainer),

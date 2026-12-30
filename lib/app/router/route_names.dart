@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-import 'package:go_router/go_router.dart';
 
 /// Route names used throughout the application.
 abstract final class RouteName {

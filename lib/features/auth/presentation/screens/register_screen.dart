@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
@@ -67,7 +67,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           const SizedBox(height: 16),
           TextFormField(controller: _confirmCtrl, obscureText: _obscureConfirm, decoration: InputDecoration(labelText: 'Confirm Password', prefixIcon: const Icon(Icons.lock_outline), suffixIcon: IconButton(icon: Icon(_obscureConfirm ? Icons.visibility_off : Icons.visibility), onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm))), validator: (v) => v != _passCtrl.text ? 'Passwords do not match' : null),
           const SizedBox(height: 16),
-          DropdownButtonFormField<String>(value: _selectedRole, decoration: const InputDecoration(labelText: 'Role'), items: roles.map((r) => DropdownMenuItem(value: r, child: Text(r.replaceAll('_', ' ').capitalize()))).toList(), onChanged: (v) => setState(() => _selectedRole = v!)),
+          DropdownButtonFormField<String>(initialValue: _selectedRole, decoration: const InputDecoration(labelText: 'Role'), items: roles.map((r) => DropdownMenuItem(value: r, child: Text(r.replaceAll('_', ' ').capitalize()))).toList(), onChanged: (v) => setState(() => _selectedRole = v!)),
           const SizedBox(height: 16),
           Row(children: [Checkbox(value: _termsAccepted, onChanged: (v) => setState(() => _termsAccepted = v ?? false)), Expanded(child: Text('I agree to the Terms of Service and Privacy Policy', style: theme.textTheme.bodySmall))]),
           const SizedBox(height: 24),

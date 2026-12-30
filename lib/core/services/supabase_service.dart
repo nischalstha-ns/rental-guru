@@ -1,8 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthException;
-import 'package:supabase_flutter/supabase_flutter.dart' as auth_show;
 
 import '../config/environment_config.dart';
-import '../constants/app_constants.dart';
 
 /// Global service wrapper around the Supabase client.
 ///
@@ -36,7 +34,7 @@ class SupabaseService {
   static Future<void> initialize() async {
     await Supabase.initialize(
       url: EnvironmentConfig.supabaseUrl,
-      anonKey: EnvironmentConfig.supabaseKey,
+      publishableKey: EnvironmentConfig.supabaseKey,
       debug: false,
     );
   }
@@ -48,7 +46,7 @@ class SupabaseService {
 
   /// Builds a filters expression: `column.in.([...])`.
   static String inFilter(String column, List<dynamic> values) =>
-      '${column}.in.([${values.map(_encode).join(',')}])';
+      '$column.in.([${values.map(_encode).join(',')}])';
 
   static String _encode(dynamic value) {
     if (value == null) return 'null';

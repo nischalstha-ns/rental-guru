@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../app/router/route_names.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../properties/domain/providers/property_provider.dart';
 import '../../data/models/property_model.dart';

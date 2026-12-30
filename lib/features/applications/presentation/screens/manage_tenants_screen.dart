@@ -1,7 +1,5 @@
-﻿import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../app/router/route_names.dart';
 import '../../data/models/application_model.dart';
 import '../../../applications/domain/providers/application_provider.dart';
 
@@ -18,6 +16,6 @@ class ApplicationCard extends StatelessWidget {
   const ApplicationCard({super.key, required this.application});
   @override
   Widget build(BuildContext context) {
-    return Card(margin: const EdgeInsets.all(8), child: ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Text(application.tenantId ?? ''), subtitle: Text('Applied for ${application.propertyId ?? ''}')));
+    return Card(margin: const EdgeInsets.all(8), child: ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Text(application.tenantId), subtitle: Text('Applied for ${application.propertyId}')));
   }
 }

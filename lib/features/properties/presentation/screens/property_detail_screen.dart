@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
@@ -36,9 +36,9 @@ class PropertyDetailScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(d.title ?? '', style: Theme.of(context).textTheme.headlineSmall),
+                Text(d.title, style: Theme.of(context).textTheme.headlineSmall),
                 const SizedBox(height: 8),
-                Text('\$${d.monthlyRent?.toStringAsFixed(0) ?? ''}/month', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
+                Text('\$${d.monthlyRent.toStringAsFixed(0)}/month', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
                 const SizedBox(height: 8),
                 Row(children: [
                   Icon(Icons.location_on_outlined, size: 16),

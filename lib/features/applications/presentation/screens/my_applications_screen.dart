@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
@@ -52,7 +52,7 @@ class ApplicationCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.all(8),
       child: ListTile(
-        title: Text(application.propertyId ?? ''),
+        title: Text(application.propertyId),
         subtitle: Text('Applied on ${application.createdAt.toLocal().toString().split(" ").first}'),
         trailing: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

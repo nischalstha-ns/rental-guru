@@ -1,7 +1,5 @@
-﻿import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../app/router/route_names.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../properties/domain/providers/property_provider.dart';
 import '../../data/models/property_model.dart';
@@ -22,7 +20,7 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
   @override
   void initState() {
     super.initState();
-    _nameCtrl = TextEditingController(text: widget.property.title ?? '');
+    _nameCtrl = TextEditingController(text: widget.property.title);
     _addressCtrl = TextEditingController(text: widget.property.addressLine ?? '');
   }
 

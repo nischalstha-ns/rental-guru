@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
@@ -14,7 +14,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
   late Animation<double> _fade;
   @override
   void initState() { super.initState(); _controller = AnimationController(vsync: this, duration: const Duration(seconds: 2)); _fade = CurvedAnimation(parent: _controller, curve: Curves.easeIn); _controller.forward(); _navigate(); }
-  Future<void> _navigate() async { await Future.delayed(const Duration(milliseconds: 1800)); if (!mounted) return; final state = await ref.read(authStateProvider.future); if (!mounted) return; if (state.user != null && state.accountStatus != 'suspended') context.go(RouteName.dashboard); else context.go(RouteName.login); }
+  Future<void> _navigate() async { await Future.delayed(const Duration(milliseconds: 1800)); if (!mounted) return; final state = await ref.read(authStateProvider.future); if (!mounted) return; if (state.user != null && state.accountStatus != 'suspended') {
+    context.go(RouteName.dashboard);
+  } else {
+    context.go(RouteName.login);
+  } }
   @override
   void dispose() { _controller.dispose(); super.dispose(); }
   @override

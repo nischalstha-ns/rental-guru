@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/services/supabase_service.dart';
 import '../../data/models/lease_model.dart';
 
-
-final myLeasesProvider = FutureProvider<List<LeaseModel>>((ref) async => []);
-
+final myLeasesProvider = FutureProvider<List<LeaseModel>>((ref) async {
+  if (SupabaseService.currentUser == null) return [];
+  final data = await SupabaseService.client.from('leases').select().order('created_at', ascending: false);
+  return (data as List).map((j) => LeaseModel.fromJson(Map<String, dynamic>.from(j as Map))).toList();
+});

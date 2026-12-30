@@ -26,7 +26,6 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen> {
   void dispose() { _msgCtrl.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(appBar: AppBar(title: const Text('Rental Application')), body: SafeArea(child: Padding(padding: const EdgeInsets.all(16), child: Form(key: _form, child: Column(children: [
       TextFormField(decoration: const InputDecoration(labelText: 'Message to Landlord'), maxLines: 3, controller: _msgCtrl, validator: (v) => (v == null || v.length < 10) ? 'Please add a message (min 10 chars)' : null),
       const SizedBox(height: 16),

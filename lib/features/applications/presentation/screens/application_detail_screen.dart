@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../app/router/route_names.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../data/models/application_model.dart';
 import '../../../applications/domain/providers/application_provider.dart';
@@ -30,7 +28,7 @@ class ApplicationDetailScreen extends ConsumerWidget {
         const Divider(),
         Row(children: [Icon(Icons.calendar_today, color: Theme.of(ctx).colorScheme.primary), const SizedBox(width: 8), Text('Move-in: ')]),
       ]))),
-      Row(children: [Expanded(child: OutlinedButton(onPressed: () async { await ref.read(applicationRepositoryProvider).updateStatus(applicationId: app.id, status: AppConstants.applicationStatusRejected, rejectionReason: 'Not suitable'); Navigator.pop(ctx); }, child: const Text('Reject'))), const SizedBox(width: 16), Expanded(child: FilledButton(onPressed: () async { await ref.read(applicationRepositoryProvider).updateStatus(applicationId: app.id, status: AppConstants.applicationStatusApproved); Navigator.pop(ctx); }, child: const Text('Approve')))]),
+      Row(children: [Expanded(child: OutlinedButton(onPressed: () async { await ref.read(applicationRepositoryProvider).updateStatus(applicationId: app.id, status: AppConstants.applicationStatusRejected, rejectionReason: 'Not suitable'); if (ctx.mounted) Navigator.pop(ctx); }, child: const Text('Reject'))), const SizedBox(width: 16), Expanded(child: FilledButton(onPressed: () async { await ref.read(applicationRepositoryProvider).updateStatus(applicationId: app.id, status: AppConstants.applicationStatusApproved); if (ctx.mounted) Navigator.pop(ctx); }, child: const Text('Approve')))]),
     ]);
   }
   Widget _tenantView(BuildContext ctx, RentalApplicationModel app) {

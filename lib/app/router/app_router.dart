@@ -1,4 +1,3 @@
-﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/domain/providers/auth_provider.dart';
@@ -33,6 +32,16 @@ import '../../features/admin/presentation/screens/user_management_screen.dart';
 import '../../features/admin/presentation/screens/verification_queue_screen.dart';
 import '../../features/admin/presentation/screens/property_approval_screen.dart';
 import '../../features/admin/presentation/screens/audit_log_screen.dart';
+import '../../features/properties/presentation/screens/my_properties_screen.dart';
+import '../../features/properties/presentation/screens/add_property_screen.dart';
+import '../../features/applications/presentation/screens/application_detail_screen.dart';
+import '../../features/applications/presentation/screens/manage_tenants_screen.dart';
+import '../../features/payments/presentation/screens/pay_now_screen.dart';
+import '../../features/payments/presentation/screens/payment_tracking_screen.dart';
+import '../../features/leases/presentation/screens/lease_management_screen.dart';
+import '../../features/profile/presentation/screens/profile_screen.dart';
+import '../../features/profile/presentation/screens/edit_profile_screen.dart';
+import '../auth_guard.dart';
 import 'route_names.dart';
 
 class AppRouter {
@@ -40,18 +49,30 @@ class AppRouter {
     return GoRouter(
       initialLocation: RouteName.splash,
       redirect: (context, state) {
-        final authState = ref.read(authStateProvider).value;
-        if (authState == null) return RouteName.login;
-        final isLoggedIn = authState.user != null;
-        final isPublic = [RouteName.splash, RouteName.login, RouteName.register, RouteName.forgotPassword, RouteName.resetPassword].contains(state.matchedLocation);
-        final isAccountSuspended = authState.accountStatus == 'suspended';
-        if (!isLoggedIn && !isPublic) return RouteName.login;
-        if (isLoggedIn && isPublic) return RouteName.dashboard;
-        if (isLoggedIn && isAccountSuspended) return RouteName.accountStatus;
-        if (isLoggedIn && authState.role == 'admin') return RouteName.adminDashboard;
-        if (isLoggedIn && authState.role == 'landlord') return RouteName.landlordDashboard;
-        if (isLoggedIn && authState.role == 'property_manager') return RouteName.managerDashboard;
-        if (isLoggedIn) return RouteName.dashboard;
+        final authAsync = ref.read(authStateProvider);
+        if (authAsync.isLoading) return null; // splash waits for profile
+        final authState = authAsync.value;
+        final loc = state.matchedLocation;
+        const publicRoutes = [RouteName.splash, RouteName.login, RouteName.register, RouteName.forgotPassword, RouteName.resetPassword];
+        final isPublic = publicRoutes.contains(loc);
+        if (authState == null || authState.user == null) {
+          return isPublic ? null : RouteName.login;
+        }
+        if (authState.accountStatus == 'suspended') {
+          return loc == RouteName.accountStatus ? null : RouteName.accountStatus;
+        }
+        String homeForRole() => switch (authState.role) {
+              'admin' => RouteName.adminDashboard,
+              'landlord' => RouteName.landlordDashboard,
+              'property_manager' => RouteName.managerDashboard,
+              _ => RouteName.dashboard,
+            };
+        // Only bounce away from public pages; deep screens stay reachable.
+        if (isPublic) return homeForRole();
+        // Role areas
+        if (loc.startsWith('/admin') && authState.role != 'admin') return homeForRole();
+        if (loc.startsWith('/landlord') && !['landlord', 'admin'].contains(authState.role)) return homeForRole();
+        if (loc.startsWith('/manager') && !['property_manager', 'admin'].contains(authState.role)) return homeForRole();
         return null;
       },
       routes: [
@@ -85,7 +106,16 @@ class AppRouter {
         GoRoute(path: RouteName.userManagement, builder: (_, __) => const UserManagementScreen()),
         GoRoute(path: RouteName.verificationQueue, builder: (_, __) => const VerificationQueueScreen()),
         GoRoute(path: RouteName.propertyApprovalQueue, builder: (_, __) => const PropertyApprovalScreen()),
-        GoRoute(path: RouteName.auditLogViewer, builder: (_, __) => const AuditLogScreen()),
+        GoRoute(path: RouteName.auditLogViewer, builder: (_, __) => const RoleGuard(requiredRole: 'admin', child: AuditLogScreen())),
+        GoRoute(path: RouteName.profile, builder: (_, __) => const ProfileScreen()),
+        GoRoute(path: RouteName.editProfile, builder: (_, __) => const EditProfileScreen()),
+        GoRoute(path: RouteName.myProperties, builder: (_, __) => const MyPropertiesScreen()),
+        GoRoute(path: RouteName.addProperty, builder: (_, __) => const AddPropertyScreen()),
+        GoRoute(path: RouteName.applicationReview, builder: (_, state) => ApplicationDetailScreen(applicationId: state.pathParameters['id']!)),
+        GoRoute(path: RouteName.tenantList, builder: (_, __) => const ManageTenantsScreen()),
+        GoRoute(path: RouteName.leaseManagement, builder: (_, __) => const LeaseManagementScreen()),
+        GoRoute(path: RouteName.paymentTracking, builder: (_, __) => const PaymentTrackingScreen()),
+        GoRoute(path: '/payments/pay/:leaseId', builder: (_, state) => PayNowScreen(leaseId: state.pathParameters['leaseId']!)),
       ],
     );
   }

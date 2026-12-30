@@ -125,7 +125,8 @@ CREATE TABLE payments (
     paid_at TIMESTAMPTZ,
     payment_status payment_status NOT NULL DEFAULT 'pending',
     transaction_reference VARCHAR(255),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE maintenance_requests (
@@ -143,7 +144,7 @@ CREATE TABLE maintenance_requests (
 
 CREATE TABLE audit_logs (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    performed_by UUID REFERENCES profiles(id),
+    performed_by UUID REFERENCES profiles(id) ON DELETE SET NULL,
     action audit_action NOT NULL,
     entity audit_entity NOT NULL,
     entity_id UUID,
@@ -172,21 +173,28 @@ CREATE INDEX idx_maintenance_property ON maintenance_requests(property_id);
 CREATE INDEX idx_maintenance_tenant ON maintenance_requests(tenant_id);
 CREATE INDEX idx_audit_logs_performed_by ON audit_logs(performed_by);
 CREATE INDEX idx_audit_logs_created ON audit_logs(created_at DESC);
+CREATE INDEX idx_properties_manager ON properties(assigned_manager_id);
+CREATE INDEX idx_leases_manager ON leases(manager_id);
+CREATE INDEX idx_payments_status ON payments(payment_status);
+CREATE INDEX idx_applications_status ON rental_applications(status);
+CREATE INDEX idx_maintenance_manager ON maintenance_requests(assigned_manager_id);
+CREATE INDEX idx_audit_logs_entity ON audit_logs(entity, entity_id);
 
 -- TRIGGER FUNCTION
 CREATE OR REPLACE FUNCTION handle_updated_at()
-RETURNS TRIGGER AS \$\$
+RETURNS TRIGGER AS $$
 BEGIN
     NEW.updated_at = now();
     RETURN NEW;
 END;
-\$\$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql;
 
 CREATE TRIGGER profiles_updated_at BEFORE UPDATE ON profiles FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
 CREATE TRIGGER properties_updated_at BEFORE UPDATE ON properties FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
 CREATE TRIGGER user_documents_updated_at BEFORE UPDATE ON user_documents FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
 CREATE TRIGGER rental_applications_updated_at BEFORE UPDATE ON rental_applications FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
 CREATE TRIGGER leases_updated_at BEFORE UPDATE ON leases FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
+CREATE TRIGGER payments_updated_at BEFORE UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
 CREATE TRIGGER maintenance_requests_updated_at BEFORE UPDATE ON maintenance_requests FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
 
 -- REALTIME
@@ -195,17 +203,77 @@ ALTER PUBLICATION supabase_realtime ADD TABLE rental_applications;
 ALTER PUBLICATION supabase_realtime ADD TABLE maintenance_requests;
 
 -- AUDIT LOG TRIGGERS
+-- SECURITY DEFINER so the insert bypasses audit_logs RLS (authenticated users
+-- get no INSERT policy on audit_logs, so they cannot forge entries).
+-- performed_by is the authenticated actor (auth.uid()), never the row id;
+-- it is NULL for service-role/system actions or when the actor has no
+-- profile row (e.g. during profile deletion), avoiding FK failures.
+-- Table names are mapped explicitly: TG_TABLE_NAME values such as
+-- 'rental_applications' are not valid audit_entity labels.
 CREATE OR REPLACE FUNCTION log_audit_event()
-RETURNS TRIGGER AS \$\$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_entity public.audit_entity;
+    v_actor UUID := auth.uid();
+    v_changes JSONB;
 BEGIN
-    INSERT INTO audit_logs (performed_by, action, entity, entity_id, changes)
-    VALUES (NEW.id, TG_OP, TG_TABLE_NAME::audit_entity, NEW.id, to_jsonb(NEW));
-    RETURN NEW;
-END;
-\$\$ LANGUAGE plpgsql;
+    v_entity := CASE TG_TABLE_NAME
+        WHEN 'profiles' THEN 'profile'
+        WHEN 'properties' THEN 'property'
+        WHEN 'rental_applications' THEN 'application'
+        WHEN 'leases' THEN 'lease'
+        WHEN 'payments' THEN 'payment'
+        WHEN 'maintenance_requests' THEN 'maintenance_request'
+        WHEN 'user_documents' THEN 'user_document'
+        ELSE NULL
+    END;
+    IF v_entity IS NULL THEN
+        RETURN COALESCE(NEW, OLD);
+    END IF;
 
-CREATE TRIGGER properties_audit AFTER INSERT OR UPDATE ON properties FOR EACH ROW EXECUTE FUNCTION log_audit_event();
-CREATE TRIGGER user_documents_audit AFTER INSERT OR UPDATE ON user_documents FOR EACH ROW EXECUTE FUNCTION log_audit_event();
-CREATE TRIGGER applications_audit AFTER INSERT OR UPDATE ON rental_applications FOR EACH ROW EXECUTE FUNCTION log_audit_event();
-CREATE TRIGGER leases_audit AFTER INSERT OR UPDATE ON leases FOR EACH ROW EXECUTE FUNCTION log_audit_event();
-CREATE TRIGGER maintenance_audit AFTER INSERT OR UPDATE ON maintenance_requests FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+    IF v_actor IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = v_actor) THEN
+        v_actor := NULL;
+    END IF;
+
+    -- Redact the most sensitive fields from the audit copy.
+    IF TG_OP = 'DELETE' THEN
+        v_changes := to_jsonb(OLD) - 'document_number';
+        INSERT INTO public.audit_logs (performed_by, action, entity, entity_id, changes)
+        VALUES (v_actor, 'DELETE', v_entity, OLD.id, v_changes);
+        RETURN OLD;
+    ELSIF TG_OP = 'UPDATE' THEN
+        v_changes := jsonb_build_object(
+            'old', to_jsonb(OLD) - 'document_number',
+            'new', to_jsonb(NEW) - 'document_number'
+        );
+        INSERT INTO public.audit_logs (performed_by, action, entity, entity_id, changes)
+        VALUES (v_actor, 'UPDATE', v_entity, NEW.id, v_changes);
+        RETURN NEW;
+    ELSE
+        v_changes := to_jsonb(NEW) - 'document_number';
+        INSERT INTO public.audit_logs (performed_by, action, entity, entity_id, changes)
+        VALUES (v_actor, 'INSERT', v_entity, NEW.id, v_changes);
+        RETURN NEW;
+    END IF;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION log_audit_event() FROM PUBLIC;
+
+CREATE TRIGGER profiles_audit AFTER INSERT OR UPDATE OR DELETE ON profiles FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER properties_audit AFTER INSERT OR UPDATE OR DELETE ON properties FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER user_documents_audit AFTER INSERT OR UPDATE OR DELETE ON user_documents FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER applications_audit AFTER INSERT OR UPDATE OR DELETE ON rental_applications FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER leases_audit AFTER INSERT OR UPDATE OR DELETE ON leases FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER payments_audit AFTER INSERT OR UPDATE OR DELETE ON payments FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER maintenance_audit AFTER INSERT OR UPDATE OR DELETE ON maintenance_requests FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+
+-- Apply order for a fresh setup:
+--   1. migrations/initial.sql   (this file: schema + audit)
+--   2. rls-policies.sql         (role helpers, guard triggers, table RLS)
+--   3. storage-policies.sql     (buckets + storage RLS; needs helpers from 2)
+-- Existing databases: apply migrations/20261230000000_security_fixes.sql instead.

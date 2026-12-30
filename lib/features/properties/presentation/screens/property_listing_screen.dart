@@ -1,7 +1,5 @@
-﻿import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../app/router/route_names.dart';
 import './property_detail_screen.dart';
 import '../../../properties/domain/providers/property_provider.dart';
 
@@ -83,7 +81,7 @@ class PropertyCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               property.description.toString().length > 80
-                  ? property.description.toString().substring(0, 80) + '...'
+                  ? '${property.description.toString().substring(0, 80)}...'
                   : property.description.toString(),
               style: Theme.of(context).textTheme.bodySmall,
             ),

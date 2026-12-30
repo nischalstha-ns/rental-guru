@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' hide AuthException;
 import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/errors/result.dart';
@@ -10,8 +9,8 @@ class PropertyRepositoryImpl {
   Future<Result<List<PropertyModel>, Failure>> getAll({int page = 1, int pageSize = 20, String? search}) async {
     try {
       var query = SupabaseService.client.from('properties').select();
-      if (search != null && search.isNotEmpty) query = query.ilike('title', '%%');
-      final data = await query.limit(pageSize).range((page - 1) * pageSize, (page - 1) * pageSize + pageSize);
+      if (search != null && search.isNotEmpty) query = query.ilike('title', '%${search.replaceAll('%', '')}%');
+      final data = await query.range((page - 1) * pageSize, (page - 1) * pageSize + pageSize - 1);
       return Result.success((data as List).map((j) => PropertyModel.fromJson(j)).toList());
     } catch (e, st) { return Result.failure(ErrorMapper.mapError(e, st)); }
   }
@@ -48,8 +47,21 @@ class PropertyRepositoryImpl {
 
 final propertyRepositoryProvider = Provider<PropertyRepositoryImpl>((ref) => PropertyRepositoryImpl());
 
-final myPropertiesProvider = FutureProvider<List<PropertyModel>>((ref) async => []);
+final myPropertiesProvider = FutureProvider<List<PropertyModel>>((ref) async {
+  final uid = SupabaseService.currentUser?.id;
+  if (uid == null) return [];
+  final data = await SupabaseService.client.from('properties').select().eq('landlord_id', uid).order('created_at', ascending: false);
+  return (data as List).map((j) => PropertyModel.fromJson(Map<String, dynamic>.from(j as Map))).toList();
+});
 
-final propertyListProvider = FutureProvider<List<PropertyModel>>((ref) async => []);
+final propertyListProvider = FutureProvider<List<PropertyModel>>((ref) async {
+  final data = await SupabaseService.client.from('properties').select()
+      .eq('verification_status', 'approved').eq('availability_status', 'available')
+      .order('created_at', ascending: false).limit(100);
+  return (data as List).map((j) => PropertyModel.fromJson(Map<String, dynamic>.from(j as Map))).toList();
+});
 
-final propertyDetailProvider = FutureProvider.family<PropertyModel, String>((ref, id) async => throw UnimplementedError());
+final propertyDetailProvider = FutureProvider.family<PropertyModel, String>((ref, id) async {
+  final r = await ref.read(propertyRepositoryProvider).getById(id);
+  return r.fold((f) => throw f, (v) => v);
+});

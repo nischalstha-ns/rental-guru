@@ -48,8 +48,8 @@ class AppConstants {
 
   // ─── Property Availability ─────────────────────────────────
   static const String availabilityAvailable = 'available';
-  static const String availabilityOccupied = 'occupied';
-  static const String availabilityUnavailable = 'unavailable';
+  static const String availabilityOccupied = 'rented';
+  static const String availabilityUnavailable = 'off_market';
 
   // ─── Property Verification ─────────────────────────────────
   static const String propertyVerificationDraft = 'draft';
@@ -71,19 +71,19 @@ class AppConstants {
   static const String paymentStatusPending = 'pending';
   static const String paymentStatusPaid = 'paid';
   static const String paymentStatusOverdue = 'overdue';
-  static const String paymentStatusFailed = 'failed';
+  static const String paymentStatusFailed = 'partial';
 
   // ─── Maintenance ───────────────────────────────────────────
   static const String maintenancePriorityLow = 'low';
   static const String maintenancePriorityMedium = 'medium';
   static const String maintenancePriorityHigh = 'high';
-  static const String maintenancePriorityEmergency = 'emergency';
+  static const String maintenancePriorityEmergency = 'urgent';
 
   static const String maintenanceStatusOpen = 'open';
-  static const String maintenanceStatusAssigned = 'assigned';
+  static const String maintenanceStatusAssigned = 'in_progress';
   static const String maintenanceStatusInProgress = 'in_progress';
-  static const String maintenanceStatusResolved = 'resolved';
-  static const String maintenanceStatusClosed = 'closed';
+  static const String maintenanceStatusResolved = 'completed';
+  static const String maintenanceStatusClosed = 'cancelled';
 
   // ─── Pagination ────────────────────────────────────────────
   static const int defaultPageSize = 20;
