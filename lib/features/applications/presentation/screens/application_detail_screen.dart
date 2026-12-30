@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../data/models/application_model.dart';
@@ -36,7 +37,7 @@ class ApplicationDetailScreen extends ConsumerWidget {
       Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Application ID: ', style: Theme.of(ctx).textTheme.bodySmall),
         Text('Property ID: ', style: Theme.of(ctx).textTheme.titleMedium),
-        Text('Status: ', style: Theme.of(ctx).textTheme.bodyMedium), Text(app.status, style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(color: app.status == AppConstants.applicationStatusPending ? Colors.orange : app.status == AppConstants.applicationStatusApproved ? Colors.green : Colors.red)),
+        Text('Status: ', style: Theme.of(ctx).textTheme.bodyMedium), Text(app.status, style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(color: app.status == AppConstants.applicationStatusPending ? AppColors.amber : app.status == AppConstants.applicationStatusApproved ? AppColors.green : AppColors.red)),
       ]))),
     ]);
   }

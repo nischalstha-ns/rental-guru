@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/theme/app_theme.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
@@ -53,9 +54,9 @@ class ProfileScreen extends ConsumerWidget {
 
   Widget _statusChip(BuildContext ctx, String status) {
     final color = switch (status) {
-      AppConstants.verificationStatusApproved => Colors.green,
-      AppConstants.verificationStatusPending => Colors.orange,
-      _ => Colors.grey,
+      AppConstants.verificationStatusApproved => AppColors.green,
+      AppConstants.verificationStatusPending => AppColors.amber,
+      _ => AppColors.slate,
     };
     return Container(
       margin: const EdgeInsets.only(top: 4),

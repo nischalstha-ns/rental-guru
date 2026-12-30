@@ -1,6 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/router/route_names.dart';
+import '../../../../core/widgets/stitch.dart';
 
 class LandlordDashboardScreen extends StatelessWidget {
   const LandlordDashboardScreen({super.key});
@@ -8,17 +9,60 @@ class LandlordDashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Landlord Dashboard')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        _action(context, 'My Properties', Icons.home, RouteName.myProperties),
-        _action(context, 'Add Property', Icons.add_circle, RouteName.addProperty),
-        _action(context, 'Applications', Icons.assignment, RouteName.tenantList),
-        _action(context, 'Leases', Icons.description, RouteName.leaseManagement),
-        _action(context, 'Payments', Icons.attach_money, RouteName.paymentTracking),
-        _action(context, 'Maintenance', Icons.build, RouteName.maintenanceManagement),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        Text('Landlord Dashboard',
+            style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 4),
+        Text('Properties, tenants and collections at a glance.',
+            style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 18),
+        LayoutBuilder(builder: (c, con) {
+          final cols = con.maxWidth >= 900
+              ? 3
+              : con.maxWidth >= 560
+                  ? 2
+                  : 1;
+          return GridView.count(
+              crossAxisCount: cols,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisSpacing: 14,
+              mainAxisSpacing: 14,
+              mainAxisExtent: 150,
+              children: [
+                KpiCard(
+                    label: 'Your listings',
+                    value: 'My Properties',
+                    icon: Icons.home_work_outlined,
+                    onTap: () => context.push(RouteName.myProperties)),
+                KpiCard(
+                    label: 'List a home',
+                    value: 'Add Property',
+                    icon: Icons.add_circle_outline,
+                    onTap: () => context.push(RouteName.addProperty)),
+                KpiCard(
+                    label: 'Review tenants',
+                    value: 'Applications',
+                    icon: Icons.assignment_outlined,
+                    onTap: () => context.push(RouteName.tenantList)),
+                KpiCard(
+                    label: 'Agreements',
+                    value: 'Leases',
+                    icon: Icons.description_outlined,
+                    onTap: () => context.push(RouteName.leaseManagement)),
+                KpiCard(
+                    label: 'Collections',
+                    value: 'Payments',
+                    icon: Icons.payments_outlined,
+                    onTap: () => context.push(RouteName.paymentTracking)),
+                KpiCard(
+                    label: 'Repairs',
+                    value: 'Maintenance',
+                    icon: Icons.build_outlined,
+                    onTap: () => context.push(RouteName.maintenanceManagement)),
+              ]);
+        }),
       ]),
     );
-  }
-  Widget _action(BuildContext ctx, String label, IconData icon, String route) {
-    return ListTile(leading: Icon(icon), title: Text(label), trailing: const Icon(Icons.chevron_right), onTap: () => ctx.push(route));
   }
 }

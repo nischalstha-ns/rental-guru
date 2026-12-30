@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../payments/domain/providers/payment_provider.dart';
@@ -17,7 +18,7 @@ class PaymentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isPaid = payment.status == AppConstants.paymentStatusPaid;
-    return Card(margin: const EdgeInsets.all(8), child: ListTile(title: Text('\$${payment.amount?.toStringAsFixed(2) ?? '0.00'}'), subtitle: Text('${payment.dueDate?.toString().split(" ").first ?? ""} | ${payment.type?.capitalize()}'), trailing: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: isPaid ? Colors.green[100] : Colors.red[100], borderRadius: BorderRadius.circular(12)), child: Text((isPaid ? 'Paid' : 'Overdue').capitalize(), style: TextStyle(color: isPaid ? Colors.green[900] : Colors.red[900], fontSize: 12)))));
+    return Card(margin: const EdgeInsets.all(8), child: ListTile(title: Text('\$${payment.amount?.toStringAsFixed(2) ?? '0.00'}'), subtitle: Text('${payment.dueDate?.toString().split(" ").first ?? ""} | ${payment.type?.capitalize()}'), trailing: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: isPaid ? AppColors.green.withValues(alpha: 0.12) : AppColors.red.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)), child: Text((isPaid ? 'Paid' : 'Overdue').capitalize(), style: TextStyle(color: isPaid ? AppColors.green : AppColors.red, fontSize: 12)))));
   }
 }
 extension on String { String capitalize() => isEmpty ? this : this[0].toUpperCase() + substring(1); }

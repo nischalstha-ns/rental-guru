@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/theme/app_theme.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
@@ -38,7 +39,7 @@ class ApplicationCard extends StatelessWidget {
     Color statusColor;
     switch (application.status) {
       case AppConstants.applicationStatusPending:
-        statusColor = Colors.orange;
+        statusColor = AppColors.amber;
         break;
       case AppConstants.applicationStatusApproved:
         statusColor = theme.colorScheme.primaryContainer;
@@ -47,7 +48,7 @@ class ApplicationCard extends StatelessWidget {
         statusColor = theme.colorScheme.errorContainer;
         break;
       default:
-        statusColor = Colors.grey[200]!;
+        statusColor = AppColors.border;
     }
     return Card(
       margin: const EdgeInsets.all(8),

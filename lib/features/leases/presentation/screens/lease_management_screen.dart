@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../leases/domain/providers/lease_provider.dart';
@@ -17,6 +18,6 @@ class LeaseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isActive = lease.status == AppConstants.leaseStatusActive;
-    return Card(margin: const EdgeInsets.all(8), child: ListTile(title: Text(lease.propertyId?.toString() ?? ''), subtitle: Text('Ends: ${lease.endDate?.toString().split(" ").first ?? ""}'), trailing: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: isActive ? Colors.green[100] : Colors.grey[200], borderRadius: BorderRadius.circular(12)), child: Text(isActive ? 'Active' : 'Ended', style: TextStyle(color: isActive ? Colors.green[900] : Colors.grey[700], fontSize: 12)))));
+    return Card(margin: const EdgeInsets.all(8), child: ListTile(title: Text(lease.propertyId?.toString() ?? ''), subtitle: Text('Ends: ${lease.endDate?.toString().split(" ").first ?? ""}'), trailing: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: isActive ? AppColors.green.withValues(alpha: 0.12) : AppColors.border, borderRadius: BorderRadius.circular(12)), child: Text(isActive ? 'Active' : 'Ended', style: TextStyle(color: isActive ? AppColors.green : AppColors.slate, fontSize: 12)))));
   }
 }

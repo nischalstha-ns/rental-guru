@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/theme/app_theme.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
@@ -15,7 +16,7 @@ class SettingsScreen extends ConsumerWidget {
       ListTile(leading: const Icon(Icons.language), title: const Text('Language'), onTap: () {}),
       ListTile(leading: const Icon(Icons.info_outline), title: const Text('About'), onTap: () {}),
       const Divider(),
-      ListTile(leading: const Icon(Icons.logout, color: Colors.red), title: const Text('Sign Out', style: TextStyle(color: Colors.red)), onTap: () async { await ref.read(authRepositoryProvider).signOut(); if (context.mounted) context.go(RouteName.login); }),
+      ListTile(leading: const Icon(Icons.logout, color: AppColors.red), title: const Text('Sign Out', style: TextStyle(color: AppColors.red)), onTap: () async { await ref.read(authRepositoryProvider).signOut(); if (context.mounted) context.go(RouteName.login); }),
     ]));
   }
 }

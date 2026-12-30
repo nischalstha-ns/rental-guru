@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/router/route_names.dart';
+import '../../app/theme/app_theme.dart';
+import '../../core/widgets/stitch.dart';
 
 /// Safe, read-only demo dashboards.
 ///
@@ -129,6 +131,10 @@ class DemoDashboardScreen extends StatelessWidget {
                   const SizedBox(height: 24),
                   _PaymentsCard(role: role),
                   const SizedBox(height: 24),
+                  if (role == DemoRole.admin) ...[
+                    const _AdminSections(),
+                    const SizedBox(height: 24),
+                  ],
                   OutlinedButton.icon(
                     onPressed: () => context.go(RouteName.login),
                     icon: const Icon(Icons.login),
@@ -230,26 +236,11 @@ class _StatsGrid extends StatelessWidget {
         ),
         itemBuilder: (context, index) {
           final stat = stats[index];
-          final theme = Theme.of(context);
-          return Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(stat.icon, color: theme.colorScheme.primary),
-                  const Spacer(),
-                  Text(stat.value,
-                      style: theme.textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.bold)),
-                  Text(stat.label, style: theme.textTheme.titleSmall),
-                  Text(stat.detail,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant)),
-                ],
-              ),
-            ),
-          );
+          return KpiCard(
+              label: '${stat.label} · ${stat.detail}',
+              value: stat.value,
+              icon: stat.icon,
+              trend: stat.detail.split(' ').first);
         },
       );
     });
@@ -395,11 +386,11 @@ class _PropertyGrid extends StatelessWidget {
 
   static const properties = [
     _Property('Sunrise 2BHK Apartment', 'Baneshwor, Kathmandu',
-        'Rs. 28,000/month', '2 bed • 1 bath • Parking', Colors.teal),
+        'Rs. 28,000/month', '2 bed • 1 bath • Parking', AppColors.navy),
     _Property('Garden View Flat', 'Jhamsikhel, Lalitpur', 'Rs. 35,000/month',
-        '3 bed • 2 bath • Balcony', Colors.green),
+        '3 bed • 2 bath • Balcony', AppColors.green),
     _Property('Cozy Studio Room', 'Thamel, Kathmandu', 'Rs. 14,500/month',
-        '1 room • Furnished • Wi-Fi', Colors.orange),
+        '1 room • Furnished • Wi-Fi', AppColors.amber),
   ];
 
   @override
@@ -514,13 +505,40 @@ class _PaymentsCard extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: const CircleAvatar(child: Icon(Icons.payments)),
                 title: Text(row.$1),
-                subtitle: Text(row.$3),
+                subtitle: Align(
+                    alignment: Alignment.centerLeft, child: StatusPill(row.$3)),
                 trailing: Text(row.$2,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
               ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Superadmin-style sections (sample data, labelled demo).
+class _AdminSections extends StatelessWidget {
+  const _AdminSections();
+  @override
+  Widget build(BuildContext context) {
+    const rows = [
+      ('Landlords', '214 active', 'Active'),
+      ('Subscriptions', 'Rs. 1,84,000 MRR', 'Paid'),
+      ('Billing due', '23 invoices', 'Pending'),
+      ('Analytics', '8,412 visits / week', 'Active'),
+    ];
+    return SectionCard(
+      title: 'Platform · sample data',
+      child: Column(children: [
+        for (final r in rows)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(r.$1),
+            subtitle: Text(r.$2),
+            trailing: StatusPill(r.$3),
+          ),
+      ]),
     );
   }
 }

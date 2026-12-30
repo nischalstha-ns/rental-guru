@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import './property_detail_screen.dart';
 import '../../../properties/domain/providers/property_provider.dart';
@@ -54,7 +55,7 @@ class PropertyCard extends StatelessWidget {
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => Container(
               height: 150,
-              color: Colors.grey[300],
+              color: AppColors.slate,
               child: const Icon(Icons.image_not_supported, size: 48),
             ),
           ),
@@ -66,7 +67,7 @@ class PropertyCard extends StatelessWidget {
                 Container(
                   margin: const EdgeInsets.only(left: 8),
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: Colors.green[100], borderRadius: BorderRadius.circular(12)),
+                  decoration: BoxDecoration(color: AppColors.green.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
                   child: Text('\$${property.monthlyRent?.toStringAsFixed(0) ?? ''}', style: Theme.of(context).textTheme.titleSmall),
                 ),
               ]),

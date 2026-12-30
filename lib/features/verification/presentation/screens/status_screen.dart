@@ -1,4 +1,5 @@
 ﻿import 'package:flutter/material.dart';
+import '../../../../app/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 import '../../../../core/constants/app_constants.dart';
@@ -13,7 +14,7 @@ class VerificationStatusScreen extends ConsumerWidget {
       body: state.when(
         data: (d) {
           final status = d.verificationStatus ?? AppConstants.verificationStatusNotSubmitted;
-          final color = switch (status) { AppConstants.verificationStatusApproved => Colors.green, AppConstants.verificationStatusPending => Colors.orange, AppConstants.verificationStatusRejected => Colors.red, _ => Colors.grey };
+          final color = switch (status) { AppConstants.verificationStatusApproved => AppColors.green, AppConstants.verificationStatusPending => AppColors.amber, AppConstants.verificationStatusRejected => AppColors.red, _ => AppColors.slate };
           return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(status == AppConstants.verificationStatusApproved ? Icons.verified : status == AppConstants.verificationStatusRejected ? Icons.error_outline : Icons.pending, size: 72, color: color),
             const SizedBox(height: 16), Text('Verification: ', style: theme.textTheme.headlineSmall),

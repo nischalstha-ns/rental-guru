@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../app/theme/app_theme.dart';
 
 /// Displays a centered empty-state illustration with text.
 class EmptyState extends StatelessWidget {
@@ -30,7 +31,7 @@ class EmptyState extends StatelessWidget {
             Text(title, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             Text(subtitle, textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.grey)),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.slate)),
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 16),
               FilledButton.icon(onPressed: onAction!, label: Text(actionLabel!)),

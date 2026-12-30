@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../data/models/maintenance_request_model.dart';
@@ -17,7 +18,7 @@ class MaintenanceCard extends StatelessWidget {
   const MaintenanceCard({super.key, required this.request});
   @override
   Widget build(BuildContext context) {
-    final color = switch (request.priority) { AppConstants.maintenancePriorityLow => Colors.blue, AppConstants.maintenancePriorityMedium => Colors.orange, AppConstants.maintenancePriorityHigh => Colors.red, AppConstants.maintenancePriorityEmergency => Colors.red.shade700, _ => Colors.grey };
+    final color = switch (request.priority) { AppConstants.maintenancePriorityLow => AppColors.navy, AppConstants.maintenancePriorityMedium => AppColors.amber, AppConstants.maintenancePriorityHigh => AppColors.red, AppConstants.maintenancePriorityEmergency => AppColors.red, _ => AppColors.slate };
     return Card(margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: ListTile(leading: CircleAvatar(backgroundColor: color.withValues(alpha: 0.2), child: Icon(_priorityIcon(request.priority), color: color)), title: Text(request.description), subtitle: Text('Priority: ${request.priority.capitalize()} | Status: ${request.status.capitalize()}'), trailing: Text(request.createdAt.toLocal().toString().split(" ").first)));
   }
   IconData _priorityIcon(String priority) => switch (priority) { AppConstants.maintenancePriorityLow => Icons.info_outline, AppConstants.maintenancePriorityMedium => Icons.warning_amber_outlined, AppConstants.maintenancePriorityHigh => Icons.error_outline, AppConstants.maintenancePriorityEmergency => Icons.error_outline, _ => Icons.help_outline };
