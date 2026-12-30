@@ -10,6 +10,7 @@ import '../../features/auth/presentation/screens/account_status_screen.dart';
 import '../../features/dashboard/tenant_dashboard_screen.dart';
 import '../../features/dashboard/landlord_dashboard_screen.dart';
 import '../../features/dashboard/manager_dashboard_screen.dart';
+import '../../features/demo/demo_dashboard_screen.dart';
 import '../../features/admin/presentation/screens/admin_dashboard_screen.dart';
 import '../../features/settings_screen.dart';
 import '../../features/notifications_screen.dart';
@@ -53,13 +54,27 @@ class AppRouter {
         if (authAsync.isLoading) return null; // splash waits for profile
         final authState = authAsync.value;
         final loc = state.matchedLocation;
-        const publicRoutes = [RouteName.splash, RouteName.login, RouteName.register, RouteName.forgotPassword, RouteName.resetPassword];
+        // Demo dashboards are read-only sample data and never touch Supabase.
+        if (loc == RouteName.demoTenant ||
+            loc == RouteName.demoLandlord ||
+            loc == RouteName.demoAdmin) {
+          return null;
+        }
+        const publicRoutes = [
+          RouteName.splash,
+          RouteName.login,
+          RouteName.register,
+          RouteName.forgotPassword,
+          RouteName.resetPassword
+        ];
         final isPublic = publicRoutes.contains(loc);
         if (authState == null || authState.user == null) {
           return isPublic ? null : RouteName.login;
         }
         if (authState.accountStatus == 'suspended') {
-          return loc == RouteName.accountStatus ? null : RouteName.accountStatus;
+          return loc == RouteName.accountStatus
+              ? null
+              : RouteName.accountStatus;
         }
         String homeForRole() => switch (authState.role) {
               'admin' => RouteName.adminDashboard,
@@ -70,52 +85,153 @@ class AppRouter {
         // Only bounce away from public pages; deep screens stay reachable.
         if (isPublic) return homeForRole();
         // Role areas
-        if (loc.startsWith('/admin') && authState.role != 'admin') return homeForRole();
-        if (loc.startsWith('/landlord') && !['landlord', 'admin'].contains(authState.role)) return homeForRole();
-        if (loc.startsWith('/manager') && !['property_manager', 'admin'].contains(authState.role)) return homeForRole();
+        if (loc.startsWith('/admin') && authState.role != 'admin') {
+          return homeForRole();
+        }
+        if (loc.startsWith('/landlord') &&
+            !['landlord', 'admin'].contains(authState.role)) {
+          return homeForRole();
+        }
+        if (loc.startsWith('/manager') &&
+            !['property_manager', 'admin'].contains(authState.role)) {
+          return homeForRole();
+        }
         return null;
       },
       routes: [
-        GoRoute(path: RouteName.splash, builder: (_, __) => const SplashScreen()),
+        GoRoute(
+            path: RouteName.splash, builder: (_, __) => const SplashScreen()),
         GoRoute(path: RouteName.login, builder: (_, __) => const LoginScreen()),
-        GoRoute(path: RouteName.register, builder: (_, __) => const RegisterScreen()),
-        GoRoute(path: RouteName.forgotPassword, builder: (_, __) => const ForgotPasswordScreen()),
-        GoRoute(path: RouteName.resetPassword, builder: (_, __) => const ResetPasswordScreen()),
-        GoRoute(path: RouteName.accountStatus, builder: (_, __) => const AccountStatusScreen()),
-        GoRoute(path: RouteName.dashboard, builder: (_, __) => const TenantDashboardScreen()),
-        GoRoute(path: RouteName.landlordDashboard, builder: (_, __) => const LandlordDashboardScreen()),
-        GoRoute(path: RouteName.managerDashboard, builder: (_, __) => const ManagerDashboardScreen()),
-        GoRoute(path: RouteName.adminDashboard, builder: (_, __) => const AdminDashboardScreen()),
-        GoRoute(path: RouteName.settings, builder: (_, __) => const SettingsScreen()),
-        GoRoute(path: RouteName.notifications, builder: (_, __) => const NotificationsScreen()),
-        GoRoute(path: RouteName.propertyListing, builder: (_, __) => const PropertyListingScreen()),
-        GoRoute(path: RouteName.propertyDetail, builder: (_, state) => PropertyDetailScreen(propertyId: state.pathParameters['id']!)),
-        GoRoute(path: RouteName.verificationIntro, builder: (_, __) => const VerificationIntroScreen()),
-        GoRoute(path: RouteName.documentTypeSelect, builder: (_, __) => const DocumentTypeScreen()),
-        GoRoute(path: RouteName.documentFrontUpload, builder: (_, __) => const DocumentFrontScreen()),
-        GoRoute(path: RouteName.documentBackUpload, builder: (_, __) => const DocumentBackScreen()),
-        GoRoute(path: RouteName.faceCapture, builder: (_, __) => const FaceCaptureScreen()),
-        GoRoute(path: RouteName.reviewSubmission, builder: (_, __) => const ReviewSubmissionScreen()),
-        GoRoute(path: RouteName.verificationStatus, builder: (_, __) => const VerificationStatusScreen()),
-        GoRoute(path: RouteName.applicationForm, builder: (_, __) => const ApplicationFormScreen()),
-        GoRoute(path: RouteName.myApplications, builder: (_, __) => const MyApplicationsScreen()),
-        GoRoute(path: RouteName.leaseDetails, builder: (_, state) => LeaseDetailsScreen(id: state.pathParameters['id']!)),
-        GoRoute(path: RouteName.paymentHistory, builder: (_, __) => const PaymentHistoryScreen()),
-        GoRoute(path: RouteName.maintenanceList, builder: (_, __) => const MaintenanceListScreen()),
-        GoRoute(path: RouteName.createMaintenance, builder: (_, __) => const CreateMaintenanceScreen()),
-        GoRoute(path: RouteName.userManagement, builder: (_, __) => const UserManagementScreen()),
-        GoRoute(path: RouteName.verificationQueue, builder: (_, __) => const VerificationQueueScreen()),
-        GoRoute(path: RouteName.propertyApprovalQueue, builder: (_, __) => const PropertyApprovalScreen()),
-        GoRoute(path: RouteName.auditLogViewer, builder: (_, __) => const RoleGuard(requiredRole: 'admin', child: AuditLogScreen())),
-        GoRoute(path: RouteName.profile, builder: (_, __) => const ProfileScreen()),
-        GoRoute(path: RouteName.editProfile, builder: (_, __) => const EditProfileScreen()),
-        GoRoute(path: RouteName.myProperties, builder: (_, __) => const MyPropertiesScreen()),
-        GoRoute(path: RouteName.addProperty, builder: (_, __) => const AddPropertyScreen()),
-        GoRoute(path: RouteName.applicationReview, builder: (_, state) => ApplicationDetailScreen(applicationId: state.pathParameters['id']!)),
-        GoRoute(path: RouteName.tenantList, builder: (_, __) => const ManageTenantsScreen()),
-        GoRoute(path: RouteName.leaseManagement, builder: (_, __) => const LeaseManagementScreen()),
-        GoRoute(path: RouteName.paymentTracking, builder: (_, __) => const PaymentTrackingScreen()),
-        GoRoute(path: '/payments/pay/:leaseId', builder: (_, state) => PayNowScreen(leaseId: state.pathParameters['leaseId']!)),
+        GoRoute(
+            path: RouteName.register,
+            builder: (_, __) => const RegisterScreen()),
+        GoRoute(
+            path: RouteName.forgotPassword,
+            builder: (_, __) => const ForgotPasswordScreen()),
+        GoRoute(
+            path: RouteName.resetPassword,
+            builder: (_, __) => const ResetPasswordScreen()),
+        GoRoute(
+            path: RouteName.accountStatus,
+            builder: (_, __) => const AccountStatusScreen()),
+        GoRoute(
+            path: RouteName.demoTenant,
+            builder: (_, __) =>
+                const DemoDashboardScreen(role: DemoRole.tenant)),
+        GoRoute(
+            path: RouteName.demoLandlord,
+            builder: (_, __) =>
+                const DemoDashboardScreen(role: DemoRole.landlord)),
+        GoRoute(
+            path: RouteName.demoAdmin,
+            builder: (_, __) =>
+                const DemoDashboardScreen(role: DemoRole.admin)),
+        GoRoute(
+            path: RouteName.dashboard,
+            builder: (_, __) => const TenantDashboardScreen()),
+        GoRoute(
+            path: RouteName.landlordDashboard,
+            builder: (_, __) => const LandlordDashboardScreen()),
+        GoRoute(
+            path: RouteName.managerDashboard,
+            builder: (_, __) => const ManagerDashboardScreen()),
+        GoRoute(
+            path: RouteName.adminDashboard,
+            builder: (_, __) => const AdminDashboardScreen()),
+        GoRoute(
+            path: RouteName.settings,
+            builder: (_, __) => const SettingsScreen()),
+        GoRoute(
+            path: RouteName.notifications,
+            builder: (_, __) => const NotificationsScreen()),
+        GoRoute(
+            path: RouteName.propertyListing,
+            builder: (_, __) => const PropertyListingScreen()),
+        GoRoute(
+            path: RouteName.propertyDetail,
+            builder: (_, state) =>
+                PropertyDetailScreen(propertyId: state.pathParameters['id']!)),
+        GoRoute(
+            path: RouteName.verificationIntro,
+            builder: (_, __) => const VerificationIntroScreen()),
+        GoRoute(
+            path: RouteName.documentTypeSelect,
+            builder: (_, __) => const DocumentTypeScreen()),
+        GoRoute(
+            path: RouteName.documentFrontUpload,
+            builder: (_, __) => const DocumentFrontScreen()),
+        GoRoute(
+            path: RouteName.documentBackUpload,
+            builder: (_, __) => const DocumentBackScreen()),
+        GoRoute(
+            path: RouteName.faceCapture,
+            builder: (_, __) => const FaceCaptureScreen()),
+        GoRoute(
+            path: RouteName.reviewSubmission,
+            builder: (_, __) => const ReviewSubmissionScreen()),
+        GoRoute(
+            path: RouteName.verificationStatus,
+            builder: (_, __) => const VerificationStatusScreen()),
+        GoRoute(
+            path: RouteName.applicationForm,
+            builder: (_, __) => const ApplicationFormScreen()),
+        GoRoute(
+            path: RouteName.myApplications,
+            builder: (_, __) => const MyApplicationsScreen()),
+        GoRoute(
+            path: RouteName.leaseDetails,
+            builder: (_, state) =>
+                LeaseDetailsScreen(id: state.pathParameters['id']!)),
+        GoRoute(
+            path: RouteName.paymentHistory,
+            builder: (_, __) => const PaymentHistoryScreen()),
+        GoRoute(
+            path: RouteName.maintenanceList,
+            builder: (_, __) => const MaintenanceListScreen()),
+        GoRoute(
+            path: RouteName.createMaintenance,
+            builder: (_, __) => const CreateMaintenanceScreen()),
+        GoRoute(
+            path: RouteName.userManagement,
+            builder: (_, __) => const UserManagementScreen()),
+        GoRoute(
+            path: RouteName.verificationQueue,
+            builder: (_, __) => const VerificationQueueScreen()),
+        GoRoute(
+            path: RouteName.propertyApprovalQueue,
+            builder: (_, __) => const PropertyApprovalScreen()),
+        GoRoute(
+            path: RouteName.auditLogViewer,
+            builder: (_, __) => const RoleGuard(
+                requiredRole: 'admin', child: AuditLogScreen())),
+        GoRoute(
+            path: RouteName.profile, builder: (_, __) => const ProfileScreen()),
+        GoRoute(
+            path: RouteName.editProfile,
+            builder: (_, __) => const EditProfileScreen()),
+        GoRoute(
+            path: RouteName.myProperties,
+            builder: (_, __) => const MyPropertiesScreen()),
+        GoRoute(
+            path: RouteName.addProperty,
+            builder: (_, __) => const AddPropertyScreen()),
+        GoRoute(
+            path: RouteName.applicationReview,
+            builder: (_, state) => ApplicationDetailScreen(
+                applicationId: state.pathParameters['id']!)),
+        GoRoute(
+            path: RouteName.tenantList,
+            builder: (_, __) => const ManageTenantsScreen()),
+        GoRoute(
+            path: RouteName.leaseManagement,
+            builder: (_, __) => const LeaseManagementScreen()),
+        GoRoute(
+            path: RouteName.paymentTracking,
+            builder: (_, __) => const PaymentTrackingScreen()),
+        GoRoute(
+            path: '/payments/pay/:leaseId',
+            builder: (_, state) =>
+                PayNowScreen(leaseId: state.pathParameters['leaseId']!)),
       ],
     );
   }

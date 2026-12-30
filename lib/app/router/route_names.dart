@@ -1,4 +1,3 @@
-
 /// Route names used throughout the application.
 abstract final class RouteName {
   RouteName._();
@@ -10,6 +9,11 @@ abstract final class RouteName {
   static const String forgotPassword = '/forgot-password';
   static const String resetPassword = '/reset-password';
   static const String accountStatus = '/account-status';
+
+  // Read-only sample dashboards; no account or database access.
+  static const String demoTenant = '/demo';
+  static const String demoLandlord = '/demo/landlord';
+  static const String demoAdmin = '/demo/admin';
 
   // Verification
   static const String verificationIntro = '/verification/intro';

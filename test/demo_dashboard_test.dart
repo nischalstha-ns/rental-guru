@@ -1,0 +1,56 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:rental_management_system/app/router/route_names.dart';
+import 'package:rental_management_system/features/demo/demo_dashboard_screen.dart';
+
+void main() {
+  testWidgets('demo dashboard is labelled and uses sample data',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final router = GoRouter(
+      initialLocation: RouteName.demoTenant,
+      routes: [
+        GoRoute(
+          path: RouteName.demoTenant,
+          builder: (_, __) => const DemoDashboardScreen(role: DemoRole.tenant),
+        ),
+        GoRoute(
+          path: RouteName.demoLandlord,
+          builder: (_, __) =>
+              const DemoDashboardScreen(role: DemoRole.landlord),
+        ),
+        GoRoute(
+          path: RouteName.demoAdmin,
+          builder: (_, __) => const DemoDashboardScreen(role: DemoRole.admin),
+        ),
+        GoRoute(
+          path: RouteName.login,
+          builder: (_, __) => const Scaffold(body: Text('Login')),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+
+    expect(find.text('DEMO'), findsOneWidget);
+    expect(find.textContaining('sample data only'), findsOneWidget);
+    expect(find.text('Namaste, Demo Tenant'), findsOneWidget);
+    expect(find.text('Sunrise 2BHK Apartment'), findsOneWidget);
+
+    await tester.tap(find.text('Landlord demo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Namaste, Demo Landlord'), findsOneWidget);
+    expect(find.text('Rs. 1,24,000'), findsOneWidget);
+
+    await tester.tap(find.text('Admin demo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rental Guru Admin'), findsOneWidget);
+    expect(find.text('19 pending'), findsOneWidget);
+  });
+}
