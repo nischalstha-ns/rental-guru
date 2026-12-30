@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../app/router/route_names.dart';
+import '../core/auth_scope.dart';
+import '../core/offline/offline_cache.dart';
 import '../core/services/supabase_service.dart';
 import '../core/utils/error_mapper.dart';
 import '../core/widgets/error_view.dart';
@@ -41,6 +43,16 @@ class AppNotification {
         type: j['type'] as String?,
         linkRoute: j['link_route'] as String?,
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'body': body,
+        'is_read': isRead,
+        'created_at': createdAt?.toIso8601String(),
+        'type': type,
+        'link_route': linkRoute,
+      };
 }
 
 /// Only known in-app routes may be followed from a notification row.
@@ -55,6 +67,7 @@ bool isSafeNotificationRoute(String? route) {
     RouteName.notifications,
     RouteName.messages,
     RouteName.reports,
+    RouteName.reminders,
     RouteName.propertyListing,
     RouteName.myApplications,
     RouteName.paymentHistory,
@@ -65,6 +78,12 @@ bool isSafeNotificationRoute(String? route) {
     RouteName.paymentTracking,
     RouteName.maintenanceManagement,
     RouteName.managerTenantManagement,
+    RouteName.managerApplicationManagement,
+    RouteName.managerLeaseManagement,
+    RouteName.managerPaymentTracking,
+    RouteName.managerMaintenanceManagement,
+    RouteName.assignedProperties,
+    RouteName.landlordApplications,
     RouteName.profile,
     RouteName.settings,
   };
@@ -83,19 +102,29 @@ class NotificationsResult {
 
 final notificationsProvider =
     FutureProvider.autoDispose<NotificationsResult>((ref) async {
-  final uid = SupabaseService.currentUser?.id;
+  final uid = watchAuthUid(ref);
   if (uid == null) return const NotificationsResult([]);
   try {
-    final data = await SupabaseService.client
-        .from('notifications')
-        .select('*')
-        .eq('user_id', uid)
-        .order('created_at', ascending: false)
-        .limit(50);
-    return NotificationsResult((data as List)
-        .map((j) =>
-            AppNotification.fromJson(Map<String, dynamic>.from(j as Map)))
-        .toList());
+    final items = await cachedList<AppNotification>(
+      ref: ref,
+      name: 'notifications',
+      label: 'notifications',
+      fetch: () async {
+        final data = await SupabaseService.client
+            .from('notifications')
+            .select('*')
+            .eq('user_id', uid)
+            .order('created_at', ascending: false)
+            .limit(50);
+        return (data as List)
+            .map((j) =>
+                AppNotification.fromJson(Map<String, dynamic>.from(j as Map)))
+            .toList();
+      },
+      toJson: (n) => n.toJson(),
+      fromJson: AppNotification.fromJson,
+    );
+    return NotificationsResult(items);
   } catch (e) {
     if (ErrorMapper.isMissingTable(e)) {
       return const NotificationsResult([], setupIncomplete: true);
@@ -111,12 +140,17 @@ Future<void> _markRead(WidgetRef ref, {String? id}) async {
       .from('notifications')
       .update({'is_read': true}).eq('user_id', uid);
   if (id != null) {
-    query = query.eq('id', id);
+    query = query.eq('id', id).eq('is_read', false);
   } else {
     query = query.eq('is_read', false);
   }
-  await query;
+  final updated = await query.select('id');
   ref.invalidate(notificationsProvider);
+  // Single mark-read affecting 0 rows is not a success (audit §3.6);
+  // mark-all with nothing unread legitimately affects 0 rows.
+  if (id != null && !affectedRows(updated)) {
+    throw StateError('Notification was already read or not found.');
+  }
 }
 
 class NotificationsScreen extends ConsumerWidget {

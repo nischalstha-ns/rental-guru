@@ -39,7 +39,8 @@ class ManagerDashboardScreen extends StatelessWidget {
                     label: 'Review tenants',
                     value: 'Applications',
                     icon: Icons.assignment_outlined,
-                    onTap: () => context.push(RouteName.tenantList)),
+                    onTap: () =>
+                        context.push(RouteName.managerApplicationManagement)),
                 KpiCard(
                     label: 'Identity',
                     value: 'Verifications',
@@ -49,12 +50,31 @@ class ManagerDashboardScreen extends StatelessWidget {
                     label: 'Repairs',
                     value: 'Maintenance',
                     icon: Icons.build_outlined,
-                    onTap: () => context.push(RouteName.maintenanceManagement)),
+                    onTap: () =>
+                        context.push(RouteName.managerMaintenanceManagement)),
                 KpiCard(
                     label: 'Collections',
                     value: 'Payments',
                     icon: Icons.payments_outlined,
-                    onTap: () => context.push(RouteName.paymentTracking)),
+                    onTap: () =>
+                        context.push(RouteName.managerPaymentTracking)),
+                KpiCard(
+                    label: 'Assigned homes',
+                    value: 'My Properties',
+                    icon: Icons.home_outlined,
+                    onTap: () => context.push(RouteName.assignedProperties)),
+                KpiCard(
+                    label: 'Tenants',
+                    value: 'Manage Tenants',
+                    icon: Icons.people_outline,
+                    onTap: () =>
+                        context.push(RouteName.managerTenantManagement)),
+                KpiCard(
+                    label: 'Contracts',
+                    value: 'Leases',
+                    icon: Icons.description_outlined,
+                    onTap: () =>
+                        context.push(RouteName.managerLeaseManagement)),
               ]);
         }),
       ]),

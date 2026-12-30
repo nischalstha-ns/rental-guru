@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthException;
 import 'dart:typed_data';
 import 'package:uuid/uuid.dart';
+import '../../../../core/auth_scope.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/utils/upload_validation.dart';
@@ -83,6 +84,36 @@ class VerificationRepositoryImpl {
           await SupabaseService.storage.from(bucket).remove([objectPath]);
         } catch (_) {}
         rethrow;
+      }
+      // Audit §3.2: move the profile to `pending` so the status screen
+      // and dashboards stop saying "not submitted" and inviting
+      // duplicate uploads. Migration 20261230040000 also does this in a
+      // trigger and relaxes guard_profiles for exactly this own-user
+      // transition (not_submitted/rejected/pending -> pending); an
+      // already-approved profile is left approved. 0 rows + not
+      // approved = the status did not move: say so honestly instead of
+      // a false success.
+      final updated = await SupabaseService.client
+          .from('profiles')
+          .update(
+              {'verification_status': AppConstants.verificationStatusPending})
+          .eq('id', uid)
+          .inFilter(
+              'verification_status', ['not_submitted', 'rejected', 'pending'])
+          .select('id');
+      if (!affectedRows(updated)) {
+        final profile = await SupabaseService.client
+            .from('profiles')
+            .select('verification_status')
+            .eq('id', uid)
+            .maybeSingle();
+        if (profile?['verification_status'] !=
+            AppConstants.verificationStatusApproved) {
+          return Result.failure(const Failure.database(
+              'Document saved, but your verification status could not '
+              'be set to pending. Ask the app owner to apply migration '
+              '20261230040000_advanced_fixes.sql.'));
+        }
       }
       return const Result.success(null);
     } catch (e, st) {

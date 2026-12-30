@@ -29,6 +29,8 @@ class _PasswordFieldState extends State<PasswordField> {
     return TextFormField(
       controller: widget.controller,
       obscureText: _obscure,
+      autofillHints: const [AutofillHints.password],
+      textInputAction: TextInputAction.done,
       obscuringCharacter: '\u2022',
       validator: widget.validator,
       onTapOutside: widget.onTapOutside,
@@ -37,6 +39,7 @@ class _PasswordFieldState extends State<PasswordField> {
         hintText: widget.hintText,
         prefixIcon: const Icon(Icons.lock_outline),
         suffixIcon: IconButton(
+          tooltip: _obscure ? 'Show password' : 'Hide password',
           icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility),
           onPressed: () => setState(() => _obscure = !_obscure),
         ),

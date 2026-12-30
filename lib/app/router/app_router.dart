@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/domain/providers/auth_provider.dart';
@@ -16,7 +16,9 @@ import '../../features/admin/presentation/screens/admin_dashboard_screen.dart';
 import '../../features/settings_screen.dart';
 import '../../features/notifications_screen.dart';
 import '../../features/messages/messages_screen.dart';
+import '../../features/reminders/rent_reminders_screen.dart';
 import '../../features/reports/report_screen.dart';
+import '../../features/ecosystem/ecosystem_screen.dart';
 import '../../features/tenants/accept_invite_screen.dart';
 import '../../features/properties/presentation/screens/property_listing_screen.dart';
 import '../../features/properties/presentation/screens/property_detail_screen.dart';
@@ -40,6 +42,10 @@ import '../../features/admin/presentation/screens/audit_log_screen.dart';
 import '../../features/properties/presentation/screens/my_properties_screen.dart';
 import '../../features/properties/presentation/screens/add_property_screen.dart';
 import '../../features/applications/presentation/screens/application_detail_screen.dart';
+import '../../features/applications/presentation/screens/application_review_screen.dart';
+import '../../features/properties/presentation/screens/edit_property_screen.dart';
+import '../../features/properties/presentation/screens/property_extras_screen.dart';
+import '../../features/properties/domain/providers/property_provider.dart';
 import '../../features/applications/presentation/screens/manage_tenants_screen.dart';
 import '../../features/payments/presentation/screens/pay_now_screen.dart';
 import '../../features/payments/presentation/screens/payment_tracking_screen.dart';
@@ -114,7 +120,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (authState.isPasswordRecovery) {
         return loc == RouteName.resetPassword ? null : RouteName.resetPassword;
       }
-      if (authState.accountStatus == 'suspended') {
+      if (authState.accountStatus == 'suspended' ||
+          authState.accountStatus == 'pending_review') {
         return loc == RouteName.accountStatus ? null : RouteName.accountStatus;
       }
       // The splash screen navigates itself once its animation and the
@@ -128,7 +135,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return authState.homeRoute;
       }
       if (loc.startsWith('/landlord') &&
-          !['landlord', 'admin'].contains(authState.role)) {
+          !['landlord', 'admin'].contains(authState.role) &&
+          // Assigned managers review applications at the shared detail
+          // route; every other landlord screen stays landlord/admin.
+          !(authState.role == 'property_manager' &&
+              loc.startsWith('/landlord/applications/'))) {
         return authState.homeRoute;
       }
       if (loc.startsWith('/manager') &&
@@ -191,6 +202,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: RouteName.reports,
               builder: (_, __) => const ReportScreen()),
+          GoRoute(
+              path: RouteName.ecosystem,
+              builder: (_, __) => const EcosystemScreen()),
+          GoRoute(
+              path: RouteName.reminders,
+              builder: (_, __) => const RentRemindersScreen()),
           GoRoute(
               path: RouteName.acceptInvite,
               builder: (_, state) => AcceptInviteScreen(
@@ -261,6 +278,71 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               path: RouteName.auditLogViewer,
               builder: (_, __) => const RoleGuard(
                   requiredRole: 'admin', child: AuditLogScreen())),
+          GoRoute(
+              path: RouteName.suspendedAccounts,
+              builder: (_, __) =>
+                  const UserManagementScreen(suspendedOnly: true)),
+          GoRoute(
+              path: RouteName.roleAssignment,
+              builder: (_, __) => const UserManagementScreen()),
+          GoRoute(
+              path: RouteName.verificationReview,
+              builder: (_, state) => VerificationReviewScreen(
+                  userId: state.pathParameters['id']!)),
+          GoRoute(
+              path: RouteName.propertyReview,
+              builder: (_, state) => PropertyReviewScreen(
+                  propertyId: state.pathParameters['id']!)),
+          GoRoute(
+              path: RouteName.landlordApplications,
+              builder: (_, __) => const ApplicationReviewScreen()),
+          GoRoute(
+              path: RouteName.managerApplicationManagement,
+              builder: (_, __) => const ApplicationReviewScreen()),
+          GoRoute(
+              path: RouteName.assignedProperties,
+              builder: (_, __) => const MyPropertiesScreen()),
+          GoRoute(
+              path: RouteName.managerLeaseManagement,
+              builder: (_, __) => const LeaseManagementScreen()),
+          GoRoute(
+              path: RouteName.managerPaymentTracking,
+              builder: (_, __) => const PaymentTrackingScreen()),
+          GoRoute(
+              path: RouteName.managerMaintenanceManagement,
+              builder: (_, __) => const MaintenanceListScreen()),
+          GoRoute(
+              path: RouteName.managerPropertyInspection,
+              builder: (_, __) => const ManagerInspectionsScreen()),
+          GoRoute(
+              path: RouteName.assignManager,
+              builder: (_, state) =>
+                  AssignManagerScreen(propertyId: state.pathParameters['id']!)),
+          GoRoute(
+              path: RouteName.propertyImages,
+              builder: (_, state) => PropertyExtrasScreen(
+                  propertyId: state.pathParameters['id']!, kind: 'images')),
+          GoRoute(
+              path: RouteName.propertyDocuments,
+              builder: (_, state) => PropertyExtrasScreen(
+                  propertyId: state.pathParameters['id']!, kind: 'documents')),
+          GoRoute(
+              path: RouteName.editProperty,
+              builder: (_, state) => Consumer(
+                    builder: (context, ref, _) {
+                      final property = ref.watch(
+                          propertyDetailProvider(state.pathParameters['id']!));
+                      return property.when(
+                        data: (p) => EditPropertyScreen(property: p),
+                        loading: () => const Scaffold(
+                            body: Center(child: CircularProgressIndicator())),
+                        error: (e, _) => Scaffold(
+                            appBar: AppBar(title: const Text('Edit Property')),
+                            body: Center(
+                                child: Text('Property could not be loaded.'))),
+                      );
+                    },
+                  )),
           GoRoute(
               path: RouteName.profile,
               builder: (_, __) => const ProfileScreen()),

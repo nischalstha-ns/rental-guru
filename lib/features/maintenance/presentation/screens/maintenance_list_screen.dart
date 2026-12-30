@@ -9,6 +9,7 @@ import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../data/models/maintenance_request_model.dart';
+import '../../../auth/domain/providers/auth_provider.dart';
 import '../../../maintenance/domain/providers/maintenance_provider.dart';
 
 class MaintenanceListScreen extends ConsumerWidget {
@@ -86,31 +87,39 @@ class MaintenanceCard extends ConsumerWidget {
                 request.title.isEmpty ? request.description : request.title),
             subtitle: Text(
                 'Priority: ${request.priority.capitalize()} | Status: ${request.status.replaceAll('_', ' ').capitalize()}'),
-            trailing: PopupMenuButton<String>(
-              tooltip: 'Update status',
-              onSelected: (status) async {
-                final result = await ref
-                    .read(maintenanceRepositoryProvider)
-                    .updateStatus(request.id, status);
-                result.fold(
-                  (l) => AppToast.error(ErrorMapper.friendly(l),
-                      title: 'Status update failed'),
-                  (_) {
-                    ref.invalidate(maintenanceRequestsProvider);
-                    AppToast.success(
-                        'Maintenance marked ${status.replaceAll('_', ' ')}. '
-                        'The tenant has been notified.',
-                        title: 'Maintenance updated');
-                  },
-                );
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'open', child: Text('Open')),
-                PopupMenuItem(value: 'in_progress', child: Text('In progress')),
-                PopupMenuItem(value: 'completed', child: Text('Completed')),
-                PopupMenuItem(value: 'cancelled', child: Text('Cancelled')),
-              ],
-            )));
+            // Status changes are landlord/manager/admin only; tenants
+            // previously got a popup whose update always failed (§3.6).
+            trailing: !['landlord', 'property_manager', 'admin']
+                    .contains(ref.watch(authStateProvider).valueOrNull?.role)
+                ? null
+                : PopupMenuButton<String>(
+                    tooltip: 'Update status',
+                    onSelected: (status) async {
+                      final result = await ref
+                          .read(maintenanceRepositoryProvider)
+                          .updateStatus(request.id, status);
+                      result.fold(
+                        (l) => AppToast.error(ErrorMapper.friendly(l),
+                            title: 'Status update failed'),
+                        (_) {
+                          ref.invalidate(maintenanceRequestsProvider);
+                          AppToast.success(
+                              'Maintenance marked ${status.replaceAll('_', ' ')}. '
+                              'The tenant has been notified.',
+                              title: 'Maintenance updated');
+                        },
+                      );
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'open', child: Text('Open')),
+                      PopupMenuItem(
+                          value: 'in_progress', child: Text('In progress')),
+                      PopupMenuItem(
+                          value: 'completed', child: Text('Completed')),
+                      PopupMenuItem(
+                          value: 'cancelled', child: Text('Cancelled')),
+                    ],
+                  )));
   }
 
   IconData _priorityIcon(String priority) => switch (priority) {

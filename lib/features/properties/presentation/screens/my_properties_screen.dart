@@ -9,6 +9,8 @@ import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/stitch.dart';
 import '../../data/models/property_model.dart';
+import '../../../auth/domain/providers/auth_provider.dart';
+import '../../../../core/services/supabase_service.dart';
 import '../../../properties/domain/providers/property_provider.dart';
 import 'edit_property_screen.dart';
 
@@ -17,12 +19,17 @@ class MyPropertiesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final props = ref.watch(myPropertiesProvider);
+    final isManager =
+        ref.watch(authStateProvider).valueOrNull?.role == 'property_manager';
     return Scaffold(
-      appBar: AppBar(title: const Text('My Properties')),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push(RouteName.addProperty),
-        child: const Icon(Icons.add),
-      ),
+      appBar: AppBar(
+          title: Text(isManager ? 'Assigned Properties' : 'My Properties')),
+      floatingActionButton: isManager
+          ? null
+          : FloatingActionButton(
+              onPressed: () => context.push(RouteName.addProperty),
+              child: const Icon(Icons.add),
+            ),
       body: props.when(
         data: (d) {
           if (d.isEmpty) {
@@ -38,11 +45,15 @@ class MyPropertiesScreen extends ConsumerWidget {
                       textAlign: TextAlign.center),
                   const SizedBox(height: 12),
                   Center(
-                    child: FilledButton.icon(
-                      onPressed: () => context.push(RouteName.addProperty),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add Property'),
-                    ),
+                    child: isManager
+                        ? const Text(
+                            'No properties assigned to you yet. Ask the landlord to assign you.')
+                        : FilledButton.icon(
+                            onPressed: () =>
+                                context.push(RouteName.addProperty),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Add Property'),
+                          ),
                   ),
                 ],
               ),
@@ -84,12 +95,19 @@ class _MyPropertyCard extends ConsumerWidget {
             title: const Text('Edit property'),
             onTap: () => Navigator.pop(sheetContext, 'edit'),
           ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline, color: AppColors.red),
-            title: const Text('Delete property',
-                style: TextStyle(color: AppColors.red)),
-            onTap: () => Navigator.pop(sheetContext, 'delete'),
-          ),
+          if (property.landlordId == SupabaseService.currentUser?.id)
+            ListTile(
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('Assign manager'),
+              onTap: () => Navigator.pop(sheetContext, 'assign-manager'),
+            ),
+          if (property.landlordId == SupabaseService.currentUser?.id)
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: AppColors.red),
+              title: const Text('Delete property',
+                  style: TextStyle(color: AppColors.red)),
+              onTap: () => Navigator.pop(sheetContext, 'delete'),
+            ),
         ]),
       ),
     );
@@ -103,6 +121,8 @@ class _MyPropertyCard extends ConsumerWidget {
             MaterialPageRoute(
                 builder: (_) => EditPropertyScreen(property: property)));
         ref.invalidate(myPropertiesProvider);
+      case 'assign-manager':
+        context.push(RouteName.assignManager.replaceFirst(':id', property.id));
       case 'delete':
         final confirmed = await showDialog<bool>(
           context: context,

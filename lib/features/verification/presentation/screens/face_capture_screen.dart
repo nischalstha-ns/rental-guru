@@ -8,6 +8,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/services/supabase_service.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../../auth/domain/providers/auth_provider.dart';
 import '../../domain/providers/verification_provider.dart';
 
 /// Captures a live face photo and uploads it to the private
@@ -104,6 +105,7 @@ class _FaceCaptureScreenState extends ConsumerState<FaceCaptureScreen> {
             title: 'Face photo upload failed'),
         (_) {
           setState(() => _captured = true);
+          ref.invalidate(authStateProvider);
           context.toastSuccess('Face photo saved privately for admin review.',
               title: 'Photo captured');
         },

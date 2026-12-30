@@ -25,11 +25,18 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon,
-                size: 64,
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ExcludeSemantics(
+              child: Icon(icon,
+                  size: 64,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
             const SizedBox(height: 16),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            Semantics(
+              header: true,
+              child: Text(title,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium),
+            ),
             const SizedBox(height: 8),
             Text(subtitle,
                 textAlign: TextAlign.center,

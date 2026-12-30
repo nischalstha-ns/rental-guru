@@ -106,7 +106,7 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
                     decoration: const InputDecoration(
                         labelText: 'Property Name',
                         prefixIcon: Icon(Icons.home_outlined)),
-                    validator: Validators.nonEmpty,
+                    validator: Validators.boundedText(255, 'Property name'),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -114,7 +114,7 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
                     decoration: const InputDecoration(
                         labelText: 'Address',
                         prefixIcon: Icon(Icons.location_on_outlined)),
-                    validator: Validators.nonEmpty,
+                    validator: Validators.boundedText(1000, 'Address'),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -124,12 +124,7 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
                     decoration: const InputDecoration(
                         labelText: 'Monthly Rent (Rs.)',
                         prefixIcon: Icon(Icons.payments_outlined)),
-                    validator: (v) {
-                      final rent = num.tryParse((v ?? '').trim());
-                      return (rent == null || rent <= 0)
-                          ? 'Enter a rent greater than zero'
-                          : null;
-                    },
+                    validator: Validators.rentAmount,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -139,11 +134,7 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
                     decoration: const InputDecoration(
                         labelText: 'Security Deposit (Rs., optional)',
                         prefixIcon: Icon(Icons.savings_outlined)),
-                    validator: (v) => (v == null ||
-                            v.trim().isEmpty ||
-                            num.tryParse(v.trim()) != null)
-                        ? null
-                        : 'Enter a valid amount',
+                    validator: Validators.depositAmount,
                   ),
                   const SizedBox(height: 24),
                   ElevatedButton(

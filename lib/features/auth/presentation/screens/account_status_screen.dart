@@ -31,6 +31,9 @@ class _AccountStatusScreenState extends ConsumerState<AccountStatusScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final pendingReview =
+        ref.watch(authStateProvider).valueOrNull?.accountStatus ==
+            'pending_review';
     return Scaffold(
       appBar: AppBar(
           title: const Text('Account Status'),
@@ -42,12 +45,17 @@ class _AccountStatusScreenState extends ConsumerState<AccountStatusScreen> {
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.block, size: 72, color: theme.colorScheme.error),
                     const SizedBox(height: 16),
-                    Text('Account Suspended',
+                    Text(
+                        pendingReview
+                            ? 'Account Under Review'
+                            : 'Account Suspended',
                         style: theme.textTheme.headlineSmall
                             ?.copyWith(color: theme.colorScheme.error)),
                     const SizedBox(height: 8),
                     Text(
-                        'Your account has been temporarily suspended. Please contact support for assistance.',
+                        pendingReview
+                            ? 'Your account is waiting for admin review. You will get full access once it is approved.'
+                            : 'Your account has been temporarily suspended. Please contact support for assistance.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium),
                     const SizedBox(height: 32),

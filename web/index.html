@@ -18,18 +18,26 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Rent Guru — rental management for tenants, landlords and property managers in Nepal: properties, applications, leases, rent payments and maintenance requests.">
   <meta name="theme-color" content="#1F3A8A">
+  <meta name="application-name" content="Rent Guru">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Rent Guru">
+  <meta property="og:description" content="Rental management for tenants, landlords and property managers in Nepal.">
+  <meta property="og:image" content="icons/Icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Rent Guru">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png"/>
 
   <title>Rent Guru</title>
   <link rel="manifest" href="manifest.json">
@@ -74,6 +82,19 @@
     @media (prefers-reduced-motion: reduce) {
       #loading-splash .spinner { animation: none; }
     }
+    #update-banner {
+      position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 10000;
+      display: none; align-items: center; gap: 12px;
+      max-width: 480px; margin: 0 auto; padding: 12px 16px;
+      background: #1F3A8A; color: #FFFFFF; border-radius: 12px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    }
+    #update-banner button {
+      margin-left: auto; border: 0; border-radius: 8px; padding: 8px 14px;
+      background: #FFFFFF; color: #1F3A8A; font-weight: 700; cursor: pointer;
+      min-height: 44px;
+    }
   </style>
 </head>
 <body>
@@ -81,6 +102,15 @@
     <div class="brand">Rent Guru</div>
     <div class="tagline">Rental management for Nepal</div>
     <div class="spinner" aria-hidden="true"></div>
+  </div>
+  <noscript>
+    <div style="padding:24px;font-family:system-ui,sans-serif;text-align:center">
+      Rent Guru needs JavaScript enabled to run. Please enable JavaScript and reload.
+    </div>
+  </noscript>
+  <div id="update-banner" role="status">
+    <span>A new version of Rent Guru is ready.</span>
+    <button id="update-reload" type="button">Reload</button>
   </div>
   <script>
     // Remove the splash as soon as Flutter renders its first frame.
@@ -98,5 +128,32 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Register our own service worker (see sw.js). Flutter's deprecated
+    // service worker is intentionally not used (custom flutter_bootstrap.js).
+    // Registration waits for window load so it never competes with first paint.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').then(function (reg) {
+          reg.addEventListener('updatefound', function () {
+            var worker = reg.installing;
+            if (!worker) return;
+            worker.addEventListener('statechange', function () {
+              // New version installed while an old one controls the page:
+              // offer a reload instead of silently serving a mix.
+              if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                var banner = document.getElementById('update-banner');
+                banner.style.display = 'flex';
+                document.getElementById('update-reload').onclick = function () {
+                  worker.postMessage('SKIP_WAITING');
+                  window.location.reload();
+                };
+              }
+            });
+          });
+        }).catch(function () { /* offline support is best-effort */ });
+      });
+    }
+  </script>
 </body>
 </html>

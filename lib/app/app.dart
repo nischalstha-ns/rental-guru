@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_mode_provider.dart';
+import '../core/widgets/app_image.dart';
 import '../core/widgets/app_toast.dart';
+import '../core/widgets/text_scale.dart';
 
 /// Root widget of the Rental Management System.
 ///
@@ -17,6 +19,7 @@ class RentalApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    configureImageCache();
     return MaterialApp.router(
       title: 'Rent Guru',
       debugShowCheckedModeBanner: false,
@@ -24,9 +27,11 @@ class RentalApp extends ConsumerWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: ref.watch(themeModeProvider),
       routerConfig: ref.watch(appRouterProvider),
-      // Global popup/toast layer above every screen.
-      builder: (context, child) =>
-          ToastHost(child: child ?? const SizedBox.shrink()),
+      // Global popup/toast layer above every screen, inside the user's
+      // chosen text-size scope (Settings > Text size).
+      builder: (context, child) => AppTextScaleScope(
+        child: ToastHost(child: child ?? const SizedBox.shrink()),
+      ),
     );
   }
 }

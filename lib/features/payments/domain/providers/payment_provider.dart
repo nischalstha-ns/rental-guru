@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/auth_scope.dart';
 import '../../../../core/errors/failure.dart';
+import '../../../../core/offline/offline_cache.dart';
 import '../../../../core/errors/result.dart';
 import '../../../../core/services/supabase_service.dart';
 import '../../../../core/utils/error_mapper.dart';
@@ -41,12 +43,29 @@ class PaymentRepositoryImpl {
       }
       final lease = await SupabaseService.client
           .from('leases')
-          .select('tenant_id,status')
+          .select('tenant_id,status,monthly_rent,security_deposit')
           .eq('id', leaseId)
           .single();
       if (lease['tenant_id'] != uid) {
         return Result.failure(
             const Failure.auth('This lease does not belong to you.'));
+      }
+      // Audit §3.3: status was fetched but never checked — payments
+      // could be recorded against draft/expired/terminated leases.
+      if (lease['status'] != 'active') {
+        return Result.failure(Failure.validation({
+          'lease': 'This lease is ${lease['status']}, so rent cannot be '
+              'recorded against it.'
+        }));
+      }
+      // DB guard cap: at most a year of rent + deposit (audit §2.6).
+      final cap = (lease['monthly_rent'] as num) * 12 +
+          (lease['security_deposit'] as num);
+      if (amount > cap) {
+        return Result.failure(Failure.validation({
+          'amount': 'Amount is more than 12 months rent + deposit '
+              '(max Rs ${cap.toStringAsFixed(0)}).'
+        }));
       }
       await SupabaseService.client.from('payments').insert({
         'lease_id': leaseId,
@@ -62,11 +81,52 @@ class PaymentRepositoryImpl {
       return Result.failure(ErrorMapper.mapError(e, st));
     }
   }
+
+  /// Landlord/admin confirms a pending payment as paid (audit §3.3:
+  /// previously no Dart update existed, so payments could never become
+  /// `paid` and every collected figure stayed Rs 0). RLS + guard allow
+  /// only the lease landlord (or admin); 0 affected rows = no permission
+  /// or already confirmed, never a false success.
+  Future<Result<void, Failure>> confirmPaid(String paymentId) async {
+    try {
+      if (SupabaseService.currentUser == null) {
+        return Result.failure(const Failure.auth('Please sign in.'));
+      }
+      final updated = await SupabaseService.client
+          .from('payments')
+          .update({
+            'payment_status': 'paid',
+            'paid_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .eq('id', paymentId)
+          .inFilter('payment_status', ['pending', 'partial', 'overdue'])
+          .select('id');
+      if (!affectedRows(updated)) {
+        return Result.failure(const Failure.auth(
+            'Payment was not confirmed. Only the lease landlord or an '
+            'admin can confirm it, and it may already be paid.'));
+      }
+      return const Result.success(null);
+    } catch (e, st) {
+      return Result.failure(ErrorMapper.mapError(e, st));
+    }
+  }
 }
 
 final paymentRepositoryProvider =
     Provider<PaymentRepositoryImpl>((ref) => PaymentRepositoryImpl());
-final paymentListProvider = FutureProvider<List<PaymentModel>>((ref) async {
-  final result = await ref.read(paymentRepositoryProvider).list();
-  return result.fold((f) => throw f, (v) => v);
+final paymentListProvider =
+    FutureProvider.autoDispose<List<PaymentModel>>((ref) {
+  watchAuthUid(ref);
+  return cachedList<PaymentModel>(
+    ref: ref,
+    name: 'payments',
+    label: 'payments',
+    fetch: () async {
+      final result = await ref.read(paymentRepositoryProvider).list();
+      return result.fold((f) => throw f, (v) => v);
+    },
+    toJson: (p) => p.toJson(),
+    fromJson: PaymentModel.fromJson,
+  );
 });

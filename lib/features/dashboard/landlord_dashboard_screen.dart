@@ -190,6 +190,10 @@ class LandlordDashboardScreen extends ConsumerWidget {
                   icon: const Icon(Icons.person_add_alt_outlined),
                   label: const Text('Add / Invite Tenant')),
               OutlinedButton.icon(
+                  onPressed: () => context.push(RouteName.landlordApplications),
+                  icon: const Icon(Icons.assignment_outlined),
+                  label: const Text('Applications')),
+              OutlinedButton.icon(
                   onPressed: () => context.push(RouteName.messages),
                   icon: const Icon(Icons.chat_bubble_outline),
                   label: const Text('Messages')),

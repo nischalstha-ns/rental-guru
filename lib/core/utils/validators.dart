@@ -50,6 +50,38 @@ class Validators {
   static String? Function(String?) get nonEmpty =>
       _required('This field is required');
 
+  /// Required text with a DB column length cap.
+  static String? Function(String?) boundedText(int max, String label) =>
+      (String? value) {
+        final v = (value ?? '').trim();
+        if (v.isEmpty) return '$label is required';
+        if (v.length > max) return '$label must be $max characters or fewer';
+        return null;
+      };
+
+  /// Money amount in (0, 100000000] — the DB guard cap for rent.
+  static String? Function(String?) get rentAmount => (String? value) {
+        final amount = num.tryParse((value ?? '').trim());
+        if (amount == null || !amount.isFinite || amount <= 0) {
+          return 'Enter rent above 0';
+        }
+        if (amount > 100000000) return 'Rent must be Rs 10,00,00,000 or less';
+        return null;
+      };
+
+  /// Optional money amount in [0, 100000000] — deposit fields.
+  static String? Function(String?) get depositAmount => (String? value) {
+        if (value == null || value.trim().isEmpty) return null;
+        final amount = num.tryParse(value.trim());
+        if (amount == null || !amount.isFinite || amount < 0) {
+          return 'Enter 0 or more';
+        }
+        if (amount > 100000000) {
+          return 'Deposit must be Rs 10,00,00,000 or less';
+        }
+        return null;
+      };
+
   static String? Function(String?) _required(String message) =>
       (String? value) {
         if (value == null || value.trim().isEmpty) return message;

@@ -7,19 +7,23 @@ class AppConstants {
   static const String appTagline = 'Smart Rental Management';
 
   // ─── Storage Buckets ────────────────────────────────────────
+  // Only buckets that exist in storage-policies.sql. The old
+  // face-verification / property-documents / lease-documents /
+  // maintenance-attachments names had no bucket or policy (audit §2.4).
   static const String bucketUserDocuments = 'user-documents';
-  static const String bucketFaceVerification = 'face-verification';
-  static const String bucketPropertyDocuments = 'property-documents';
   static const String bucketPropertyImages = 'property-images';
-  static const String bucketLeaseDocuments = 'lease-documents';
-  static const String bucketMaintenanceAttachments = 'maintenance-attachments';
+  static const String bucketUserAvatars = 'user-avatars';
 
   // ─── File Type Restrictions ────────────────────────────────
   static const List<String> allowedImageMimeTypes = [
-    'image/jpeg', 'image/png', 'image/webp',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
   ];
   static const List<String> allowedDocumentMimeTypes = [
-    'application/pdf', 'image/jpeg', 'image/png',
+    'application/pdf',
+    'image/jpeg',
+    'image/png',
   ];
   static const int maxUploadSizeBytes = 10 * 1024 * 1024;
   static const int maxPropertyImages = 20;
@@ -32,7 +36,9 @@ class AppConstants {
   static const String roleAdmin = 'admin';
 
   static const Set<String> rolesRequiringVerification = {
-    roleTenant, roleLandlord, rolePropertyManager,
+    roleTenant,
+    roleLandlord,
+    rolePropertyManager,
   };
 
   // ─── Verification Status ───────────────────────────────────
@@ -44,7 +50,7 @@ class AppConstants {
   // ─── Account Status ────────────────────────────────────────
   static const String accountStatusActive = 'active';
   static const String accountStatusSuspended = 'suspended';
-  static const String accountStatusDeleted = 'deleted';
+  static const String accountStatusPendingReview = 'pending_review';
 
   // ─── Property Availability ─────────────────────────────────
   static const String availabilityAvailable = 'available';
@@ -52,7 +58,6 @@ class AppConstants {
   static const String availabilityUnavailable = 'off_market';
 
   // ─── Property Verification ─────────────────────────────────
-  static const String propertyVerificationDraft = 'draft';
   static const String propertyVerificationPending = 'pending';
   static const String propertyVerificationApproved = 'approved';
   static const String propertyVerificationRejected = 'rejected';
@@ -71,7 +76,8 @@ class AppConstants {
   static const String paymentStatusPending = 'pending';
   static const String paymentStatusPaid = 'paid';
   static const String paymentStatusOverdue = 'overdue';
-  static const String paymentStatusFailed = 'partial';
+  static const String paymentStatusPartial = 'partial';
+  static const String paymentStatusRefunded = 'refunded';
 
   // ─── Maintenance ───────────────────────────────────────────
   static const String maintenancePriorityLow = 'low';
@@ -84,6 +90,16 @@ class AppConstants {
   static const String maintenanceStatusInProgress = 'in_progress';
   static const String maintenanceStatusResolved = 'completed';
   static const String maintenanceStatusClosed = 'cancelled';
+
+  // ─── Input bounds (mirror DB checks/guards, audit §2.6) ────
+  /// Hardening guard cap for rent/deposit/lease money.
+  static const num maxMoney = 100000000;
+  static const int maxTitleLength = 255;
+  static const int maxAddressLength = 1000;
+  static const int maxDescriptionLength = 10000;
+  static const int maxCityLength = 100;
+  static const int maxMessageLength = 2000;
+  static const int maxReasonLength = 2000;
 
   // ─── Pagination ────────────────────────────────────────────
   static const int defaultPageSize = 20;
@@ -98,11 +114,10 @@ class AppConstants {
   static const String docTypeCitizenshipFront = 'citizenship_front';
   static const String docTypeCitizenshipBack = 'citizenship_back';
   static const String docTypePassport = 'passport';
-  static const String docTypeProfilePhoto = 'profile_photo';
   static const String docTypeLiveFacePhoto = 'live_face_photo';
   static const String docTypeLandlordIdentity = 'landlord_identity';
-  static const String docTypePropertyManagerIdentity = 'property_manager_identity';
-  static const String docTypeOther = 'other';
+  static const String docTypePropertyManagerIdentity =
+      'property_manager_identity';
 
   // ─── Property Document Types ───────────────────────────────
   static const String propDocOwnershipCertificate = 'ownership_certificate';

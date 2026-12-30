@@ -33,6 +33,8 @@ abstract final class RouteName {
   static const String acceptInvite = '/accept-invite';
   static const String settings = '/settings';
   static const String reports = '/reports';
+  static const String reminders = '/reminders';
+  static const String ecosystem = '/manage';
 
   // Tenant
   static const String propertyListing = '/properties';
@@ -51,6 +53,7 @@ abstract final class RouteName {
   static const String editProperty = '/landlord/properties/:id/edit';
   static const String propertyImages = '/landlord/properties/:id/images';
   static const String propertyDocuments = '/landlord/properties/:id/documents';
+  static const String landlordApplications = '/landlord/applications';
   static const String applicationReview = '/landlord/applications/:id';
   static const String tenantList = '/landlord/tenants';
   static const String leaseManagement = '/landlord/leases';

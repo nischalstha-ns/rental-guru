@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/auth_scope.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/errors/result.dart';
+import '../../../../core/offline/offline_cache.dart';
 import '../../../../core/services/supabase_service.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../data/models/maintenance_request_model.dart';
@@ -83,9 +85,16 @@ class MaintenanceRepositoryImpl {
           const Failure.validation({'status': 'Invalid status.'}));
     }
     try {
-      await SupabaseService.client
+      final updated = await SupabaseService.client
           .from('maintenance_requests')
-          .update({'status': status}).eq('id', id);
+          .update({'status': status})
+          .eq('id', id)
+          .select('id');
+      if (!affectedRows(updated)) {
+        return Result.failure(const Failure.auth(
+            'Request was not updated. Only the property landlord, its '
+            'manager, or an admin can change its status.'));
+      }
       return const Result.success(null);
     } catch (e, st) {
       return Result.failure(ErrorMapper.mapError(e, st));
@@ -96,7 +105,17 @@ class MaintenanceRepositoryImpl {
 final maintenanceRepositoryProvider =
     Provider<MaintenanceRepositoryImpl>((ref) => MaintenanceRepositoryImpl());
 final maintenanceRequestsProvider =
-    FutureProvider<List<MaintenanceRequestModel>>((ref) async {
-  final result = await ref.read(maintenanceRepositoryProvider).list();
-  return result.fold((f) => throw f, (v) => v);
+    FutureProvider.autoDispose<List<MaintenanceRequestModel>>((ref) {
+  watchAuthUid(ref);
+  return cachedList<MaintenanceRequestModel>(
+    ref: ref,
+    name: 'maintenance',
+    label: 'repairs',
+    fetch: () async {
+      final result = await ref.read(maintenanceRepositoryProvider).list();
+      return result.fold((f) => throw f, (v) => v);
+    },
+    toJson: (m) => m.toJson(),
+    fromJson: MaintenanceRequestModel.fromJson,
+  );
 });

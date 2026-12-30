@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
@@ -8,7 +7,13 @@ import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../data/models/payment_model.dart';
+import '../../../leases/domain/providers/lease_provider.dart';
 import '../../../payments/domain/providers/payment_provider.dart';
+import '../../../properties/domain/providers/property_provider.dart';
+import '../../../auth/domain/providers/auth_provider.dart';
+import '../../receipt.dart';
+
+export '../../receipt.dart' show paymentReceiptText;
 
 class PaymentTrackingScreen extends ConsumerWidget {
   const PaymentTrackingScreen({super.key});
@@ -52,50 +57,12 @@ class PaymentTrackingScreen extends ConsumerWidget {
   }
 }
 
-String paymentReceiptText(PaymentModel p) => [
-      'RENT GURU — Rent Receipt / भाडा रसिद',
-      'Amount: Rs ${p.amount.toStringAsFixed(0)}',
-      'Type: ${p.paymentType}',
-      'Status: ${p.paymentStatus}',
-      'Due date: ${p.dueDate.toString().split(' ').first}',
-      if (p.paidAt != null) 'Paid on: ${p.paidAt!.toString().split(' ').first}',
-      if (p.transactionReference != null && p.transactionReference!.isNotEmpty)
-        'Reference: ${p.transactionReference}',
-      'Receipt ID: ${p.id}',
-    ].join('\n');
-
-class PaymentCard extends StatelessWidget {
+class PaymentCard extends ConsumerWidget {
   final PaymentModel payment;
   const PaymentCard({super.key, required this.payment});
 
-  void _showReceipt(BuildContext context) {
-    final text = paymentReceiptText(payment);
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(Icons.receipt_long_outlined, size: 36),
-        title: const Text('Rent Receipt / भाडा रसिद'),
-        content: SelectableText(text),
-        actions: [
-          TextButton.icon(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: text));
-              AppToast.success('Receipt copied. Paste to share.',
-                  title: 'Copied');
-            },
-            icon: const Icon(Icons.copy),
-            label: const Text('Copy receipt'),
-          ),
-          FilledButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Done')),
-        ],
-      ),
-    );
-  }
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isPaid = payment.paymentStatus == AppConstants.paymentStatusPaid;
     final isPending =
         payment.paymentStatus == AppConstants.paymentStatusPending;
@@ -105,11 +72,55 @@ class PaymentCard extends StatelessWidget {
     return Card(
         margin: const EdgeInsets.all(8),
         child: ListTile(
-            onTap: () => _showReceipt(context),
+            onTap: () {
+              // Best-effort home name from data already loaded; the
+              // receipt is complete without it.
+              final leases = ref.read(myLeasesProvider).valueOrNull ?? const [];
+              final props =
+                  ref.read(myPropertiesProvider).valueOrNull ?? const [];
+              String? propertyTitle;
+              for (final lease in leases) {
+                if (lease.id != payment.leaseId) continue;
+                for (final prop in props) {
+                  if (prop.id == lease.propertyId) propertyTitle = prop.title;
+                }
+              }
+              showReceiptDialog(context, payment, propertyTitle: propertyTitle);
+            },
             leading: const Icon(Icons.receipt_long_outlined),
             title: Text('Rs. ${payment.amount.toStringAsFixed(0)}'),
-            subtitle: Text(
-                '${payment.dueDate.toString().split(' ').first} | ${payment.paymentType.capitalize()}'),
+            subtitle:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                  '${payment.dueDate.toString().split(' ').first} | ${payment.paymentType.capitalize()} · tap for receipt'),
+              // Landlord/admin only: confirm a pending payment as
+              // paid (tenant cannot self-confirm; DB enforces too).
+              if (!isPaid &&
+                  ['landlord', 'admin']
+                      .contains(ref.watch(authStateProvider).valueOrNull?.role))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.check_circle_outline, size: 18),
+                    label: const Text('Confirm paid'),
+                    onPressed: () async {
+                      final result = await ref
+                          .read(paymentRepositoryProvider)
+                          .confirmPaid(payment.id);
+                      if (!context.mounted) return;
+                      result.fold(
+                        (l) => context.toastError(ErrorMapper.friendly(l),
+                            title: 'Could not confirm payment'),
+                        (_) {
+                          ref.invalidate(paymentListProvider);
+                          context.toastSuccess('Payment confirmed as paid.',
+                              title: 'Payment paid');
+                        },
+                      );
+                    },
+                  ),
+                ),
+            ]),
             trailing: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(

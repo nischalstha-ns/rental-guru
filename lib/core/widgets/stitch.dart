@@ -1,17 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 
 import '../../app/router/route_names.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/theme_mode_provider.dart';
 import '../i18n/app_language.dart';
+import '../offline/offline_cache.dart';
+import '../realtime/realtime_sync.dart';
 import '../services/supabase_service.dart';
 import '../utils/error_mapper.dart';
+import '../../features/settings/notification_prefs.dart';
 import 'app_toast.dart';
 import '../../features/auth/domain/providers/auth_provider.dart';
+import '../../features/leases/domain/providers/lease_provider.dart';
+import '../../features/maintenance/domain/providers/maintenance_provider.dart';
+import '../../features/admin/domain/admin_repository.dart';
+import '../../features/applications/domain/providers/application_provider.dart';
+import '../../features/applications/presentation/screens/manage_tenants_screen.dart';
+import '../../features/messages/messages_screen.dart';
 import '../../features/notifications_screen.dart';
+import '../../features/payments/domain/providers/payment_provider.dart';
+import '../../features/properties/domain/providers/property_provider.dart';
+import '../../features/ecosystem/ecosystem_repository.dart';
 
 /// Shared Stitch-style building blocks + app shell (sidebar/header).
 
@@ -51,14 +62,19 @@ class StatusPill extends StatelessWidget {
     final base = color ?? _for(label);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final c = dark ? Color.lerp(base, Colors.white, 0.45)! : base;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-          color: c.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(999)),
-      child: Text(label,
-          style:
-              TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w600)),
+    return Semantics(
+      label: 'Status: $label',
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+              color: c.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(999)),
+          child: Text(label,
+              style: TextStyle(
+                  color: c, fontSize: 12, fontWeight: FontWeight.w600)),
+        ),
+      ),
     );
   }
 }
@@ -82,69 +98,78 @@ class KpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(children: [
-                  Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                        color: t.colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(10)),
-                    child: Icon(icon,
-                        color: t.colorScheme.onPrimaryContainer, size: 20),
-                  ),
-                  const SizedBox(width: 8),
-                  if (trend != null)
-                    Flexible(
-                        child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                          color: (positive
-                                  ? t.colorScheme.secondary
-                                  : t.colorScheme.error)
-                              .withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(999)),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(positive ? Icons.trending_up : Icons.trending_down,
-                            size: 13,
-                            color: positive
-                                ? t.colorScheme.secondary
-                                : t.colorScheme.error),
-                        const SizedBox(width: 3),
+    return Semantics(
+      button: onTap != null,
+      label: '$label: $value${trend == null ? '' : ', $trend'}',
+      child: ExcludeSemantics(
+        child: Card(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                            color: t.colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(10)),
+                        child: Icon(icon,
+                            color: t.colorScheme.onPrimaryContainer, size: 20),
+                      ),
+                      const SizedBox(width: 8),
+                      if (trend != null)
                         Flexible(
-                            child: Text(trend!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: positive
-                                        ? t.colorScheme.secondary
-                                        : t.colorScheme.error))),
-                      ]),
-                    )),
-                ]),
-                const SizedBox(height: 10),
-                Text(value,
-                    style: t.textTheme.headlineSmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text(label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.textTheme.bodySmall
-                        ?.copyWith(color: t.colorScheme.onSurfaceVariant)),
-              ]),
+                            child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                              color: (positive
+                                      ? t.colorScheme.secondary
+                                      : t.colorScheme.error)
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(
+                                positive
+                                    ? Icons.trending_up
+                                    : Icons.trending_down,
+                                size: 13,
+                                color: positive
+                                    ? t.colorScheme.secondary
+                                    : t.colorScheme.error),
+                            const SizedBox(width: 3),
+                            Flexible(
+                                child: Text(trend!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: positive
+                                            ? t.colorScheme.secondary
+                                            : t.colorScheme.error))),
+                          ]),
+                        )),
+                    ]),
+                    const SizedBox(height: 10),
+                    Text(value,
+                        style: t.textTheme.headlineSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 2),
+                    Text(label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.textTheme.bodySmall
+                            ?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+                  ]),
+            ),
+          ),
         ),
       ),
     );
@@ -168,8 +193,11 @@ class SectionCard extends StatelessWidget {
             children: [
               Row(children: [
                 Expanded(
-                    child: Text(title,
-                        style: Theme.of(context).textTheme.titleMedium)),
+                    child: Semantics(
+                  header: true,
+                  child: Text(title,
+                      style: Theme.of(context).textTheme.titleMedium),
+                )),
                 if (action != null) Flexible(child: action!),
               ]),
               const SizedBox(height: 14),
@@ -195,11 +223,13 @@ const shellNav = <NavItem>[
   NavItem('Homes', Icons.home_work_outlined, RouteName.propertyListing,
       matchPrefix: '/properties'),
   NavItem('Rent', Icons.payments_outlined, RouteName.paymentHistory),
+  NavItem('Reminders', Icons.alarm_outlined, RouteName.reminders),
   NavItem('Repairs', Icons.build_outlined, RouteName.maintenanceList),
   NavItem('Requests', Icons.assignment_outlined, RouteName.myApplications),
   NavItem('Alerts', Icons.notifications_outlined, RouteName.notifications),
   NavItem('Messages', Icons.chat_bubble_outline, RouteName.messages),
   NavItem('Reports', Icons.bar_chart_outlined, RouteName.reports),
+  NavItem('Manage', Icons.apartment_outlined, RouteName.ecosystem),
   NavItem('Profile', Icons.person_outline, RouteName.profile),
   NavItem('Settings', Icons.settings_outlined, RouteName.settings),
 ];
@@ -224,30 +254,35 @@ class Wordmark extends StatelessWidget {
   final bool onDark;
   @override
   Widget build(BuildContext context) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-            color: onDark ? Colors.white : AppColors.navy,
-            borderRadius: BorderRadius.circular(10)),
-        child: Icon(Icons.home_rounded,
-            color: onDark ? AppColors.navy : Colors.white, size: 20),
+    return Semantics(
+      label: 'Rent Guru',
+      child: ExcludeSemantics(
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+                color: onDark ? Colors.white : AppColors.navy,
+                borderRadius: BorderRadius.circular(10)),
+            child: Icon(Icons.home_rounded,
+                color: onDark ? AppColors.navy : Colors.white, size: 20),
+          ),
+          if (!compact) ...[
+            const SizedBox(width: 10),
+            Flexible(
+                child: Text('RENTGURU',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                        color: onDark
+                            ? Colors.white
+                            : Theme.of(context).colorScheme.onSurface))),
+          ],
+        ]),
       ),
-      if (!compact) ...[
-        const SizedBox(width: 10),
-        Flexible(
-            child: Text('RENTGURU',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                    color: onDark
-                        ? Colors.white
-                        : Theme.of(context).colorScheme.onSurface))),
-      ],
-    ]);
+    );
   }
 }
 
@@ -264,8 +299,16 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   final _searchCtrl = TextEditingController();
-  RealtimeChannel? _notificationChannel;
-  String? _notificationUid;
+  late final RealtimeSync _realtime = RealtimeSync(
+    ref,
+    onNotificationInsert: (title, body) {
+      // Settings > Notification preferences (this device): when the
+      // master switch is off, alerts still land in Notifications
+      // but no popup interrupts the user.
+      if (!ref.read(notificationPrefsProvider).master) return;
+      AppToast.info(body, title: title);
+    },
+  );
   String? _profileErrorShown;
   String? _dueAlertsUid;
   ProviderSubscription<AsyncValue<AuthState>>? _authSub;
@@ -275,7 +318,13 @@ class _AppShellState extends ConsumerState<AppShell> {
     super.initState();
     // New notification arrival -> popup, wherever the user is in the app.
     _authSub = ref.listenManual(authStateProvider, (_, next) {
-      _syncNotificationChannel(next.valueOrNull?.user?.id);
+      _realtime.syncForUser(
+        next.valueOrNull?.user?.id,
+        onChannelError: () => AppToast.warning(
+          'Live updates are reconnecting. New updates may be delayed.',
+          title: 'Connection update',
+        ),
+      );
       _generateDueAlerts(next.valueOrNull?.user?.id);
       final profileError = next.valueOrNull?.profileError;
       if (profileError != null &&
@@ -311,61 +360,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
   }
 
-  void _syncNotificationChannel(String? uid) {
-    if (uid == _notificationUid) return;
-    _notificationUid = uid;
-    final old = _notificationChannel;
-    _notificationChannel = null;
-    if (old != null) {
-      SupabaseService.client.removeChannel(old);
-    }
-    if (uid == null) return;
-    try {
-      _notificationChannel = SupabaseService.client
-          .channel('notifications-$uid')
-          .onPostgresChanges(
-            event: PostgresChangeEvent.insert,
-            schema: 'public',
-            table: 'notifications',
-            filter: PostgresChangeFilter(
-              type: PostgresChangeFilterType.eq,
-              column: 'user_id',
-              value: uid,
-            ),
-            callback: (payload) {
-              final row = payload.newRecord;
-              final title = (row['title'] as String?)?.trim();
-              final body = (row['body'] as String?)?.trim();
-              ref.invalidate(notificationsProvider);
-              AppToast.info(
-                (body == null || body.isEmpty)
-                    ? 'You have a new notification.'
-                    : body,
-                title: (title == null || title.isEmpty)
-                    ? 'New notification'
-                    : title,
-              );
-            },
-          )
-          .subscribe((status, error) {
-        if (status == RealtimeSubscribeStatus.channelError ||
-            status == RealtimeSubscribeStatus.timedOut) {
-          AppToast.warning(
-            'Live notifications are reconnecting. New updates may be delayed.',
-            title: 'Connection update',
-          );
-        }
-      });
-    } catch (_) {
-      // Realtime is best-effort; the notifications screen still loads.
-    }
-  }
-
   @override
   void dispose() {
     _authSub?.close();
-    final channel = _notificationChannel;
-    if (channel != null) SupabaseService.client.removeChannel(channel);
+    _realtime.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -383,7 +381,37 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   Future<void> _signOut() async {
     try {
+      final uid = SupabaseService.currentUser?.id;
       await SupabaseService.auth.signOut();
+      // Cached rent/payment data is per-user; do not leave it on a
+      // shared device for the next account.
+      if (uid != null) await OfflineCache.clearScope(uid);
+      ref.read(staleDataProvider.notifier).state = const {};
+      // Drop every user-scoped cache so the next account on this device
+      // never sees this user's rows (audit §4.1). Providers are also
+      // autoDispose + auth-keyed; this is belt and braces for any
+      // still-listened provider during navigation to login.
+      ref.invalidate(myApplicationsProvider);
+      ref.invalidate(approvedApplicationsProvider);
+      ref.invalidate(reviewApplicationsProvider);
+      ref.invalidate(applicationDetailProvider);
+      ref.invalidate(myLeasesProvider);
+      ref.invalidate(leaseDetailProvider);
+      ref.invalidate(maintenanceRequestsProvider);
+      ref.invalidate(paymentListProvider);
+      ref.invalidate(myPropertiesProvider);
+      ref.invalidate(propertyListProvider);
+      ref.invalidate(propertyDetailProvider);
+      ref.invalidate(notificationsProvider);
+      ref.invalidate(messagesProvider);
+      ref.invalidate(tenantInvitesProvider);
+      ref.invalidate(approvedTenantNamesProvider);
+      ref.invalidate(pendingPropertiesProvider);
+      ref.invalidate(pendingIdentitiesProvider);
+      ref.invalidate(adminUsersProvider);
+      ref.invalidate(suspendedUsersProvider);
+      ref.invalidate(auditLogsProvider);
+      ref.invalidate(ecosystemDataProvider);
       AppToast.success('You have been signed out.', title: 'Signed out');
       if (mounted) context.go(RouteName.login);
     } catch (e) {
@@ -410,7 +438,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ListTile(
               leading: const Icon(Icons.logout),
-              title: const Text('Sign out'),
+              title: Text(ref.read(appLanguageProvider).t('Sign out')),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _signOut();
@@ -433,11 +461,21 @@ class _AppShellState extends ConsumerState<AppShell> {
       actions: [
         TextButton(
           onPressed: () => ref.invalidate(authStateProvider),
-          child: const Text('Retry'),
+          child: Text(ref.watch(appLanguageProvider).t('Retry')),
         ),
       ],
     );
   }
+
+  /// Shown when any screen is serving the offline cache copy.
+  Widget _staleBanner() => StaleDataBanner(onRetry: () {
+        ref.invalidate(paymentListProvider);
+        ref.invalidate(myLeasesProvider);
+        ref.invalidate(myPropertiesProvider);
+        ref.invalidate(propertyListProvider);
+        ref.invalidate(maintenanceRequestsProvider);
+        ref.invalidate(notificationsProvider);
+      });
 
   Widget _header({required bool compact}) {
     final cs = Theme.of(context).colorScheme;
@@ -450,7 +488,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: Row(children: [
         if (compact)
           IconButton(
-            tooltip: 'Search homes',
+            tooltip: ref.watch(appLanguageProvider).t('Search homes'),
             icon: Icon(Icons.search, color: cs.onSurfaceVariant),
             onPressed: () => context.go(RouteName.propertyListing),
           )
@@ -464,12 +502,15 @@ class _AppShellState extends ConsumerState<AppShell> {
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   isDense: true,
-                  hintText: 'Search properties…',
+                  hintText:
+                      ref.watch(appLanguageProvider).t('Search properties…'),
                   prefixIcon:
                       Icon(Icons.search, size: 19, color: cs.onSurfaceVariant),
                   suffixIcon: _searchCtrl.text.isEmpty
                       ? null
                       : IconButton(
+                          tooltip:
+                              ref.watch(appLanguageProvider).t('Clear search'),
                           icon: const Icon(Icons.clear, size: 18),
                           onPressed: () {
                             _searchCtrl.clear();
@@ -490,18 +531,25 @@ class _AppShellState extends ConsumerState<AppShell> {
         const SizedBox(width: 6),
         const ThemeModeMenuButton(),
         IconButton(
-          tooltip: 'Notifications',
+          tooltip: ref.watch(appLanguageProvider).t('Notifications'),
           icon: Icon(Icons.notifications_outlined, color: cs.onSurfaceVariant),
           onPressed: () => context.go(RouteName.notifications),
         ),
         const SizedBox(width: 8),
-        InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: () => context.go(RouteName.profile),
-          child: CircleAvatar(
-            radius: 17,
-            backgroundColor: cs.primary,
-            child: Icon(Icons.person, size: 18, color: cs.onPrimary),
+        Semantics(
+          button: true,
+          label: ref.watch(appLanguageProvider).t('Profile'),
+          child: ExcludeSemantics(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(999),
+              focusColor: cs.primary.withValues(alpha: 0.18),
+              onTap: () => context.go(RouteName.profile),
+              child: CircleAvatar(
+                radius: 17,
+                backgroundColor: cs.primary,
+                child: Icon(Icons.person, size: 18, color: cs.onPrimary),
+              ),
+            ),
           ),
         ),
       ]),
@@ -521,6 +569,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         body: Column(children: [
           _header(compact: true),
           _profileBanner(),
+          _staleBanner(),
           Expanded(child: widget.child),
         ]),
         bottomNavigationBar: NavigationBar(
@@ -580,7 +629,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                             borderRadius: BorderRadius.circular(10),
                             child: rail
                                 ? IconButton(
-                                    tooltip: n.label,
+                                    tooltip: ref
+                                        .watch(appLanguageProvider)
+                                        .t(n.label),
                                     icon: Icon(n.icon,
                                         size: 21,
                                         color: _active(n)
@@ -594,6 +645,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                                   )
                                 : ListTile(
                                     dense: true,
+                                    selected: _active(n),
                                     shape: RoundedRectangleBorder(
                                         borderRadius:
                                             BorderRadius.circular(10)),
@@ -634,7 +686,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 const Divider(),
                 if (rail)
                   IconButton(
-                    tooltip: 'Sign out',
+                    tooltip: ref.watch(appLanguageProvider).t('Sign out'),
                     icon: Icon(Icons.logout,
                         size: 20,
                         color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -646,7 +698,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     leading: Icon(Icons.logout,
                         size: 20,
                         color: Theme.of(context).colorScheme.onSurfaceVariant),
-                    title: Text('Sign out',
+                    title: Text(ref.watch(appLanguageProvider).t('Sign out'),
                         style: TextStyle(
                             fontSize: 14,
                             color: Theme.of(context)
@@ -661,6 +713,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           child: Column(children: [
             _header(compact: rail),
             _profileBanner(),
+            _staleBanner(),
             Expanded(child: widget.child),
           ]),
         ),

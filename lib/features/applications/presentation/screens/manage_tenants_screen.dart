@@ -8,11 +8,13 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../../../app/router/route_names.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/auth_scope.dart';
 import '../../../../core/config/environment_config.dart';
 import '../../../../core/services/supabase_service.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../../auth/domain/providers/auth_provider.dart';
 import '../../../properties/data/models/property_model.dart';
 import '../../../properties/domain/providers/property_provider.dart';
 import '../../data/models/application_model.dart';
@@ -109,7 +111,7 @@ class TenantInvitesResult {
 /// Invites created by the signed-in landlord, newest first.
 final tenantInvitesProvider =
     FutureProvider.autoDispose<TenantInvitesResult>((ref) async {
-  final uid = SupabaseService.currentUser?.id;
+  final uid = watchAuthUid(ref);
   if (uid == null) return const TenantInvitesResult([]);
   try {
     final data = await SupabaseService.client
@@ -133,6 +135,7 @@ final tenantInvitesProvider =
 /// hide other users' profiles; any failure falls back to short ids.
 final approvedTenantNamesProvider =
     FutureProvider.autoDispose<Map<String, String>>((ref) async {
+  watchAuthUid(ref);
   try {
     final apps = await ref.watch(approvedApplicationsProvider.future);
     final ids = apps.map((a) => a.tenantId).toSet().toList();
@@ -198,6 +201,7 @@ Future<void> showSendMessageDialog(
           controller: controller,
           autofocus: true,
           maxLines: 4,
+          maxLength: 2000,
           decoration: const InputDecoration(
             labelText: 'Message',
             hintText: 'Write your message…',
@@ -217,6 +221,12 @@ Future<void> showSendMessageDialog(
                     if (body.isEmpty) {
                       AppToast.warning('Please write a message first.',
                           title: 'Empty message');
+                      return;
+                    }
+                    if (body.length > 2000) {
+                      AppToast.warning(
+                          'Message must be 2000 characters or fewer.',
+                          title: 'Message too long');
                       return;
                     }
                     final uid = SupabaseService.currentUser?.id;
@@ -396,23 +406,30 @@ class ManageTenantsScreen extends ConsumerWidget {
       for (final p in properties.valueOrNull ?? const <PropertyModel>[])
         p.id: p.title,
     };
+    // Managers see tenants of assigned properties; invite creation is
+    // landlord/admin-only in RLS, so do not offer a button that fails.
+    final isManager =
+        ref.watch(authStateProvider).valueOrNull?.role == 'property_manager';
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Manage Tenants'),
         actions: [
-          IconButton(
-            tooltip: 'Add / Invite Tenant',
-            icon: const Icon(Icons.person_add_alt_1),
-            onPressed: () => _openInviteForm(context, ref),
-          ),
+          if (!isManager)
+            IconButton(
+              tooltip: 'Add / Invite Tenant',
+              icon: const Icon(Icons.person_add_alt_1),
+              onPressed: () => _openInviteForm(context, ref),
+            ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openInviteForm(context, ref),
-        icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('Add / Invite Tenant'),
-      ),
+      floatingActionButton: isManager
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _openInviteForm(context, ref),
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('Add / Invite Tenant'),
+            ),
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(tenantInvitesProvider);
@@ -432,8 +449,11 @@ class ManageTenantsScreen extends ConsumerWidget {
             Text('Tenant invites',
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            const Text('Invite a tenant with a code/link. Once they accept, '
-                'their lease is created from the invite details.'),
+            Text(isManager
+                ? 'Tenants of your assigned properties. Invites are '
+                    'created by the landlord.'
+                : 'Invite a tenant with a code/link. Once they accept, '
+                    'their lease is created from the invite details.'),
             const SizedBox(height: 12),
             invites.when(
               data: (result) {
@@ -1049,13 +1069,7 @@ class _InviteTenantFormScreenState
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: deco('Monthly rent Rs / मासिक भाडा *',
                       icon: Icons.payments_outlined),
-                  validator: (v) {
-                    final amount = num.tryParse((v ?? '').trim());
-                    if (amount == null || amount <= 0) {
-                      return 'Enter rent above 0';
-                    }
-                    return null;
-                  },
+                  validator: Validators.rentAmount,
                 ),
                 const SizedBox(height: 14),
                 _DateField(
@@ -1085,14 +1099,7 @@ class _InviteTenantFormScreenState
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
                       decoration: deco('Deposit Rs (blank = 1 month rent)'),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) return null;
-                        final amount = num.tryParse(v.trim());
-                        if (amount == null || amount < 0) {
-                          return 'Enter 0 or more';
-                        }
-                        return null;
-                      },
+                      validator: Validators.depositAmount,
                     ),
                     const SizedBox(height: 14),
                     _DateField(

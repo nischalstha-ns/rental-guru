@@ -48,7 +48,9 @@ class AuthState {
   String get homeRoute {
     if (user == null) return RouteName.login;
     if (isPasswordRecovery) return RouteName.resetPassword;
-    if (accountStatus == 'suspended') return RouteName.accountStatus;
+    if (accountStatus == 'suspended' || accountStatus == 'pending_review') {
+      return RouteName.accountStatus;
+    }
     return RouteName.homeForRole(role);
   }
 }

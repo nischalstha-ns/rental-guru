@@ -108,7 +108,7 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
                     decoration: const InputDecoration(
                         labelText: 'Property Name',
                         prefixIcon: Icon(Icons.home_outlined)),
-                    validator: Validators.nonEmpty,
+                    validator: Validators.boundedText(255, 'Property name'),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -116,7 +116,7 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
                     decoration: const InputDecoration(
                         labelText: 'Address',
                         prefixIcon: Icon(Icons.location_on_outlined)),
-                    validator: Validators.nonEmpty,
+                    validator: Validators.boundedText(1000, 'Address'),
                   ),
                 ]),
           ),

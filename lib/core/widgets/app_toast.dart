@@ -221,13 +221,17 @@ class _ToastCardState extends State<_ToastCard> {
   Widget build(BuildContext context) {
     final (color, icon) = _style;
     final theme = Theme.of(context);
+    // Honour the system "disable animations" accessibility setting.
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
     return AnimatedSlide(
       offset: _shown ? Offset.zero : const Offset(0.25, 0),
-      duration: const Duration(milliseconds: 220),
+      duration: motion,
       curve: Curves.easeOut,
       child: AnimatedOpacity(
         opacity: _shown ? 1 : 0,
-        duration: const Duration(milliseconds: 220),
+        duration: motion,
         child: Semantics(
           liveRegion: true,
           label: '${widget.toast.title}. ${widget.toast.message}',

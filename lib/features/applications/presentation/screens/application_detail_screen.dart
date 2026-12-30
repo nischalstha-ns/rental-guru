@@ -8,6 +8,9 @@ import '../../../auth/domain/providers/auth_provider.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../../admin/presentation/screens/admin_common.dart';
+import '../../../leases/domain/providers/lease_provider.dart';
+import '../../../properties/domain/providers/property_provider.dart';
 
 class ApplicationDetailScreen extends ConsumerWidget {
   final String applicationId;
@@ -21,7 +24,14 @@ class ApplicationDetailScreen extends ConsumerWidget {
         body: app.when(
           data: (d) => state.when(
               data: (a) {
-                if (a.role == AppConstants.rolePropertyManager) {
+                // Landlord (property owner), assigned manager and admin
+                // may review — RLS/guard allow all three (audit §3.5:
+                // previously only managers saw Approve/Reject, and
+                // managers could never be assigned, so review was
+                // impossible in-app). The tenant sees the read-only view.
+                if (a.role == AppConstants.rolePropertyManager ||
+                    a.role == AppConstants.roleLandlord ||
+                    a.role == AppConstants.roleAdmin) {
                   return _managerView(context, d, ref);
                 }
                 return _tenantView(context, d);
@@ -66,30 +76,35 @@ class ApplicationDetailScreen extends ConsumerWidget {
                       Text(app.message!)
                     ],
                   ]))),
-      Row(children: [
-        Expanded(
-            child: OutlinedButton(
-                onPressed: () => _updateStatus(
-                    ctx, ref, app, AppConstants.applicationStatusRejected),
-                child: const Text('Reject'))),
-        const SizedBox(width: 16),
-        Expanded(
-            child: FilledButton(
-                onPressed: () => _updateStatus(
-                    ctx, ref, app, AppConstants.applicationStatusApproved),
-                child: const Text('Approve')))
-      ]),
+      if (app.status == 'pending' || app.status == 'under_review')
+        Row(children: [
+          Expanded(
+              child: OutlinedButton(
+                  onPressed: () => _updateStatus(
+                      ctx, ref, app, AppConstants.applicationStatusRejected),
+                  child: const Text('Reject'))),
+          const SizedBox(width: 16),
+          Expanded(
+              child: FilledButton(
+                  onPressed: () => _updateStatus(
+                      ctx, ref, app, AppConstants.applicationStatusApproved),
+                  child: const Text('Approve + create lease')))
+        ])
+      else
+        Text('Status: ${app.status}'
+            '${app.rejectionReason != null ? '\nReason: ${app.rejectionReason}' : ''}'),
     ]);
   }
 
   Future<void> _updateStatus(BuildContext ctx, WidgetRef ref,
       RentalApplicationModel app, String status) async {
+    String? reason;
+    if (status == AppConstants.applicationStatusRejected) {
+      reason = await askRejectionReason(ctx, 'this application');
+      if (reason == null || !ctx.mounted) return;
+    }
     final result = await ref.read(applicationRepositoryProvider).updateStatus(
-        applicationId: app.id,
-        status: status,
-        rejectionReason: status == AppConstants.applicationStatusRejected
-            ? 'Not suitable'
-            : null);
+        applicationId: app.id, status: status, rejectionReason: reason);
     if (!ctx.mounted) return;
     result.fold(
       (l) => ctx.toastError(ErrorMapper.friendly(l),
@@ -97,11 +112,18 @@ class ApplicationDetailScreen extends ConsumerWidget {
       (_) {
         ref.invalidate(myApplicationsProvider);
         ref.invalidate(approvedApplicationsProvider);
+        ref.invalidate(reviewApplicationsProvider);
+        ref.invalidate(myLeasesProvider);
+        ref.invalidate(myPropertiesProvider);
+        ref.invalidate(propertyListProvider);
         ref.invalidate(applicationDetailProvider(app.id));
         if (status == AppConstants.applicationStatusRejected) {
           ctx.toastInfo('Application rejected.', title: 'Application updated');
         } else {
-          ctx.toastSuccess('Application $status successfully.',
+          ctx.toastSuccess(
+              status == AppConstants.applicationStatusApproved
+                  ? 'Application approved. Lease created and property marked rented.'
+                  : 'Application $status successfully.',
               title: 'Application updated');
         }
         Navigator.pop(ctx);
@@ -122,6 +144,9 @@ class ApplicationDetailScreen extends ConsumerWidget {
                     Text('Property ID: ${app.propertyId}',
                         style: Theme.of(ctx).textTheme.titleMedium),
                     Text('Status: ', style: Theme.of(ctx).textTheme.bodyMedium),
+                    if (app.rejectionReason != null &&
+                        app.rejectionReason!.isNotEmpty)
+                      Text('Reason: ${app.rejectionReason}'),
                     Text(app.status,
                         style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
                             color: app.status ==

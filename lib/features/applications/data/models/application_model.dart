@@ -5,6 +5,7 @@ class RentalApplicationModel {
   final String? message;
   final DateTime? preferredMoveInDate;
   final String status;
+  final String? rejectionReason;
   final String? reviewedBy;
   final DateTime? reviewedAt;
   final DateTime createdAt;
@@ -16,6 +17,7 @@ class RentalApplicationModel {
       this.message,
       this.preferredMoveInDate,
       required this.status,
+      this.rejectionReason,
       this.reviewedBy,
       this.reviewedAt,
       required this.createdAt,
@@ -30,6 +32,7 @@ class RentalApplicationModel {
             ? DateTime.parse(j['preferred_move_in_date'])
             : null,
         status: j['status'] as String,
+        rejectionReason: j['rejection_reason'] as String?,
         reviewedBy: j['reviewed_by'] as String?,
         reviewedAt:
             j['reviewed_at'] != null ? DateTime.parse(j['reviewed_at']) : null,

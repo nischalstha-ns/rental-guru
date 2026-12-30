@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthException;
 import 'dart:typed_data';
+import '../../../../core/auth_scope.dart';
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/utils/upload_validation.dart';
 import '../../../../core/errors/failure.dart';
@@ -63,7 +65,15 @@ class ProfileRepositoryImpl {
         safe['avatar_path'] = avatar;
       }
       if (safe.isEmpty) return const Result.success(null);
-      await SupabaseService.client.from('profiles').update(safe).eq('id', uid);
+      final updated = await SupabaseService.client
+          .from('profiles')
+          .update(safe)
+          .eq('id', uid)
+          .select('id');
+      if (!affectedRows(updated)) {
+        return Result.failure(const Failure.auth(
+            'Profile was not updated. Please sign in again.'));
+      }
       return const Result.success(null);
     } catch (e, st) {
       return Result.failure(ErrorMapper.mapError(e, st));
@@ -88,13 +98,20 @@ class ProfileRepositoryImpl {
             {'avatar': 'Only JPEG, PNG or WebP images are accepted.'}));
       }
       final path = '$uid/avatar${sniffed.extension}';
-      await SupabaseService.storage.from('user-avatars').uploadBinary(
-          path, Uint8List.fromList(imageData),
-          fileOptions:
-              FileOptions(contentType: sniffed.mimeType, upsert: true));
-      await SupabaseService.client
+      await SupabaseService.storage
+          .from(AppConstants.bucketUserAvatars)
+          .uploadBinary(path, Uint8List.fromList(imageData),
+              fileOptions:
+                  FileOptions(contentType: sniffed.mimeType, upsert: true));
+      final updated = await SupabaseService.client
           .from('profiles')
-          .update({'avatar_path': path}).eq('id', uid);
+          .update({'avatar_path': path})
+          .eq('id', uid)
+          .select('id');
+      if (!affectedRows(updated)) {
+        return Result.failure(const Failure.auth(
+            'Avatar was uploaded but your profile was not updated.'));
+      }
       return const Result.success(null);
     } catch (e, st) {
       return Result.failure(ErrorMapper.mapError(e, st));

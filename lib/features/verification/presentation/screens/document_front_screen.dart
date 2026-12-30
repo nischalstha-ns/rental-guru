@@ -113,6 +113,7 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
       },
       (_) {
         setState(() => _loading = false);
+        ref.invalidate(authStateProvider);
         context.toastSuccess(
             'Document ${widget.isFront ? 'front' : 'back'} uploaded successfully.',
             title: 'Document uploaded');
