@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rental_management_system/app/theme/app_theme.dart';
 import 'package:rental_management_system/app/theme/theme_mode_provider.dart';
 import 'package:rental_management_system/core/widgets/stitch.dart';
+import 'package:rental_management_system/features/auth/presentation/screens/login_screen.dart';
+import 'package:rental_management_system/features/demo/demo_dashboard_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 double _contrast(Color a, Color b) {
@@ -84,6 +86,43 @@ void main() {
     expect(find.byIcon(Icons.dark_mode_outlined), findsOneWidget);
     final ctx = tester.element(find.byType(ThemeModeMenuButton));
     expect(Theme.of(ctx).brightness, Brightness.dark);
+  });
+
+  // Regression: the icon-only toggle was deployed but users could not find
+  // it in demo/login. It must be a labelled, visible pill on both screens.
+  testWidgets('appearance toggle is labelled and visible on login + demo',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(theme: AppTheme.lightTheme, home: const LoginScreen()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('appearance-toggle')), findsOneWidget);
+    expect(find.text('Light'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          home: const DemoDashboardScreen(role: DemoRole.tenant)),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('appearance-toggle')), findsOneWidget);
+    expect(find.text('Light'), findsOneWidget);
+
+    // Tapping it offers Dark and actually switches the demo to dark.
+    await tester.tap(find.byKey(const ValueKey('appearance-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Dark'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('KPI card renders in dark without overflow', (tester) async {

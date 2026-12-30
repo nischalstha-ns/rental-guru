@@ -59,6 +59,11 @@ extension ThemeModeLabel on ThemeMode {
 }
 
 /// Header appearance menu: Light / Dark / System with a check on current.
+///
+/// Deliberately a labelled pill (icon + "Light"/"Dark"/"System" + chevron),
+/// not an icon-only button: the icon-only version was deployed in the demo,
+/// login and shell headers but users could not find it. The label makes the
+/// dark-mode control obvious on every screen that shows a header.
 class ThemeModeMenuButton extends ConsumerWidget {
   const ThemeModeMenuButton({super.key});
 
@@ -67,9 +72,28 @@ class ThemeModeMenuButton extends ConsumerWidget {
     final mode = ref.watch(themeModeProvider);
     final cs = Theme.of(context).colorScheme;
     return PopupMenuButton<ThemeMode>(
-      tooltip: 'Appearance: ${mode.label}',
-      icon: Icon(mode.icon, color: cs.onSurfaceVariant),
+      key: const ValueKey('appearance-toggle'),
+      tooltip: 'Appearance: ${mode.label} — tap to change',
       onSelected: (m) => ref.read(themeModeProvider.notifier).set(m),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerLow,
+          border: Border.all(color: cs.outlineVariant),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(mode.icon, size: 18, color: cs.onSurface),
+          const SizedBox(width: 6),
+          Text(mode.label,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurface)),
+          const SizedBox(width: 2),
+          Icon(Icons.arrow_drop_down, size: 18, color: cs.onSurfaceVariant),
+        ]),
+      ),
       itemBuilder: (_) => [
         for (final m in ThemeMode.values)
           PopupMenuItem(
