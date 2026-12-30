@@ -1,30 +1,27 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
 /// Root widget of the Rental Management System.
+///
+/// The router comes from [appRouterProvider], so it is created once and
+/// survives rebuilds. Orientation locking happens once in `main()`, not in
+/// [build], and there is no root SafeArea — individual screens apply their
+/// own where needed (a root one caused double top padding on web).
 class RentalApp extends ConsumerWidget {
   const RentalApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
-
     return MaterialApp.router(
       title: 'Rent Guru',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.system,
-      routerConfig: AppRouter.router(ref),
-      builder: (context, child) {
-        return SafeArea(child: child ?? const SizedBox.shrink());
-      },
+      routerConfig: ref.watch(appRouterProvider),
     );
   }
 }

@@ -75,4 +75,13 @@ abstract final class RouteName {
   static const String roleAssignment = '/admin/roles';
   static const String suspendedAccounts = '/admin/suspended';
   static const String auditLogViewer = '/admin/audit-logs';
+
+  /// Landing route for a signed-in user's [role]. Unknown or missing roles
+  /// land on the tenant dashboard (the least-privileged area).
+  static String homeForRole(String? role) => switch (role) {
+        'admin' => adminDashboard,
+        'landlord' => landlordDashboard,
+        'property_manager' => managerDashboard,
+        _ => dashboard,
+      };
 }

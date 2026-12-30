@@ -29,20 +29,34 @@ class SupabaseService {
   /// Whether a user is currently signed in.
   static bool get isLoggedIn => _client.auth.currentUser != null;
 
+  /// The current session, or null if signed out.
+  static Session? get currentSession => _client.auth.currentSession;
+
+  /// Stream of auth events (initial session, signed in/out, password
+  /// recovery, token refresh, user updated).
+  static Stream<AuthState> get onAuthStateChange =>
+      _client.auth.onAuthStateChange;
+
+  static bool _initialized = false;
+
   /// Initialize the Supabase client using values from [EnvironmentConfig].
   /// Must be called before any repository or provider is used.
+  /// Safe to call more than once.
   static Future<void> initialize() async {
+    if (_initialized) return;
     await Supabase.initialize(
       url: EnvironmentConfig.supabaseUrl,
       publishableKey: EnvironmentConfig.supabaseKey,
       debug: false,
     );
+    _initialized = true;
   }
 
   // ─── Convenience helpers ──────────────────────────────────────
 
   /// Builds a filters expression: `column.eq(value)`.
-  static String eq(String column, dynamic value) => '$column.eq.${_encode(value)}';
+  static String eq(String column, dynamic value) =>
+      '$column.eq.${_encode(value)}';
 
   /// Builds a filters expression: `column.in.([...])`.
   static String inFilter(String column, List<dynamic> values) =>

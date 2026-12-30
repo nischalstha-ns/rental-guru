@@ -6,6 +6,7 @@ import '../../../../app/router/route_names.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../data/models/application_model.dart';
 import '../../../applications/domain/providers/application_provider.dart';
+import '../../../../core/widgets/error_view.dart';
 
 class MyApplicationsScreen extends ConsumerWidget {
   const MyApplicationsScreen({super.key});
@@ -15,16 +16,39 @@ class MyApplicationsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('My Applications')),
       body: apps.when(
-        data: (d) => RefreshIndicator(
-          onRefresh: () async => ref.refresh(myApplicationsProvider),
-          child: ListView.builder(
-            padding: const EdgeInsets.all(8),
-            itemCount: d.length,
-            itemBuilder: (_, i) => ApplicationCard(application: d[i]),
-          ),
-        ),
+        data: (d) => d.isEmpty
+            ? RefreshIndicator(
+                onRefresh: () async =>
+                    ref.refresh(myApplicationsProvider.future),
+                child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      const SizedBox(height: 100),
+                      const Icon(Icons.assignment_outlined, size: 48),
+                      const SizedBox(height: 16),
+                      const Text(
+                          'No applications yet. Browse properties and apply.',
+                          textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      Center(
+                          child: FilledButton(
+                              onPressed: () =>
+                                  context.push(RouteName.propertyListing),
+                              child: const Text('Browse Properties'))),
+                    ]),
+              )
+            : RefreshIndicator(
+                onRefresh: () async =>
+                    ref.refresh(myApplicationsProvider.future),
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(8),
+                  itemCount: d.length,
+                  itemBuilder: (_, i) => ApplicationCard(application: d[i]),
+                ),
+              ),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => ErrorView.fromError(e,
+            onRetry: () => ref.invalidate(myApplicationsProvider)),
       ),
     );
   }
@@ -54,7 +78,8 @@ class ApplicationCard extends StatelessWidget {
       margin: const EdgeInsets.all(8),
       child: ListTile(
         title: Text(application.propertyId),
-        subtitle: Text('Applied on ${application.createdAt.toLocal().toString().split(" ").first}'),
+        subtitle: Text(
+            'Applied on ${application.createdAt.toLocal().toString().split(" ").first}'),
         trailing: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           decoration: BoxDecoration(
@@ -66,7 +91,8 @@ class ApplicationCard extends StatelessWidget {
             style: theme.textTheme.labelSmall,
           ),
         ),
-        onTap: () => context.push('${RouteName.applicationReview}/${application.id}'),
+        onTap: () =>
+            context.push('${RouteName.applicationReview}/${application.id}'),
       ),
     );
   }

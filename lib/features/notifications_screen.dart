@@ -1,12 +1,215 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../app/router/route_names.dart';
+import '../core/services/supabase_service.dart';
+import '../core/utils/error_mapper.dart';
+import '../core/widgets/error_view.dart';
 import 'auth/domain/providers/auth_provider.dart';
+
+/// One row of the `notifications` table
+/// (id, user_id, title, body, is_read, created_at).
+class AppNotification {
+  final String id;
+  final String title;
+  final String body;
+  final bool isRead;
+  final DateTime? createdAt;
+
+  const AppNotification({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.isRead,
+    this.createdAt,
+  });
+
+  factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
+        id: j['id'].toString(),
+        title: (j['title'] as String?) ?? 'Notification',
+        body: (j['body'] as String?) ?? '',
+        isRead: j['is_read'] == true,
+        createdAt: j['created_at'] != null
+            ? DateTime.tryParse(j['created_at'].toString())
+            : null,
+      );
+}
+
+class NotificationsResult {
+  final List<AppNotification> items;
+
+  /// True when the notifications table does not exist yet (PGRST205):
+  /// show a graceful empty state instead of an error.
+  final bool setupIncomplete;
+
+  const NotificationsResult(this.items, {this.setupIncomplete = false});
+}
+
+final notificationsProvider =
+    FutureProvider.autoDispose<NotificationsResult>((ref) async {
+  final uid = SupabaseService.currentUser?.id;
+  if (uid == null) return const NotificationsResult([]);
+  try {
+    final data = await SupabaseService.client
+        .from('notifications')
+        .select('id, user_id, title, body, is_read, created_at')
+        .eq('user_id', uid)
+        .order('created_at', ascending: false)
+        .limit(50);
+    return NotificationsResult((data as List)
+        .map((j) =>
+            AppNotification.fromJson(Map<String, dynamic>.from(j as Map)))
+        .toList());
+  } catch (e) {
+    if (ErrorMapper.isMissingTable(e)) {
+      return const NotificationsResult([], setupIncomplete: true);
+    }
+    rethrow;
+  }
+});
+
+Future<void> _markRead(WidgetRef ref, {String? id}) async {
+  final uid = SupabaseService.currentUser?.id;
+  if (uid == null) return;
+  var query = SupabaseService.client
+      .from('notifications')
+      .update({'is_read': true}).eq('user_id', uid);
+  if (id != null) {
+    query = query.eq('id', id);
+  } else {
+    query = query.eq('is_read', false);
+  }
+  await query;
+  ref.invalidate(notificationsProvider);
+}
 
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(authStateProvider);
-    return Scaffold(appBar: AppBar(title: const Text('Notifications')), body: state.when(data: (d) { if (d.user == null) return const Center(child: Text('Sign in to view notifications')); return const Center(child: Text('No new notifications')); }, loading: () => const Center(child: CircularProgressIndicator()), error: (e, _) => Center(child: Text('Error: $e'))));
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Notifications'),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              try {
+                await _markRead(ref);
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(ErrorMapper.friendly(e))));
+                }
+              }
+            },
+            child: const Text('Mark all read'),
+          ),
+        ],
+      ),
+      body: state.when(
+        data: (d) {
+          if (d.user == null) {
+            return Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Sign in to view notifications'),
+                const SizedBox(height: 12),
+                FilledButton(
+                    onPressed: () => context.go(RouteName.login),
+                    child: const Text('Sign In')),
+              ]),
+            );
+          }
+          final notifications = ref.watch(notificationsProvider);
+          return notifications.when(
+            data: (result) {
+              if (result.items.isEmpty) {
+                return RefreshIndicator(
+                  onRefresh: () async =>
+                      ref.refresh(notificationsProvider.future),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      const SizedBox(height: 120),
+                      const Icon(Icons.notifications_none, size: 48),
+                      const SizedBox(height: 16),
+                      const Text('No new notifications',
+                          textAlign: TextAlign.center),
+                      if (result.setupIncomplete) ...[
+                        const SizedBox(height: 8),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 24),
+                          child: Text(
+                            ErrorMapper.databaseSetupMessage,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              }
+              return RefreshIndicator(
+                onRefresh: () async =>
+                    ref.refresh(notificationsProvider.future),
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(8),
+                  itemCount: result.items.length,
+                  itemBuilder: (_, i) {
+                    final n = result.items[i];
+                    return Card(
+                      margin: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      child: ListTile(
+                        leading: Icon(
+                          n.isRead
+                              ? Icons.notifications_none
+                              : Icons.notifications_active_outlined,
+                        ),
+                        title: Text(n.title,
+                            style: TextStyle(
+                                fontWeight: n.isRead
+                                    ? FontWeight.normal
+                                    : FontWeight.w700)),
+                        subtitle: Text([
+                          if (n.body.isNotEmpty) n.body,
+                          if (n.createdAt != null)
+                            n.createdAt!.toLocal().toString().split('.').first,
+                        ].join('\n')),
+                        trailing: n.isRead
+                            ? null
+                            : const Icon(Icons.circle, size: 10),
+                        onTap: n.isRead
+                            ? null
+                            : () async {
+                                try {
+                                  await _markRead(ref, id: n.id);
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                            content:
+                                                Text(ErrorMapper.friendly(e))));
+                                  }
+                                }
+                              },
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => ErrorView.fromError(e,
+                onRetry: () => ref.invalidate(notificationsProvider)),
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ErrorView.fromError(e,
+            onRetry: () => ref.invalidate(authStateProvider)),
+      ),
+    );
   }
 }

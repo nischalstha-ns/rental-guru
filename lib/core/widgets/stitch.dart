@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/router/route_names.dart';
 import '../../app/theme/app_theme.dart';
+import '../services/supabase_service.dart';
+import '../utils/error_mapper.dart';
+import '../../features/auth/domain/providers/auth_provider.dart';
 
 /// Shared Stitch-style building blocks + app shell (sidebar/header).
 
@@ -89,9 +93,10 @@ class KpiCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(10)),
                     child: Icon(icon, color: AppColors.navy, size: 20),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   if (trend != null)
-                    Container(
+                    Flexible(
+                        child: Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
@@ -103,18 +108,24 @@ class KpiCard extends StatelessWidget {
                             size: 13,
                             color: positive ? AppColors.green : AppColors.red),
                         const SizedBox(width: 3),
-                        Text(trend!,
-                            style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: positive
-                                    ? AppColors.green
-                                    : AppColors.red)),
+                        Flexible(
+                            child: Text(trend!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: positive
+                                        ? AppColors.green
+                                        : AppColors.red))),
                       ]),
-                    ),
+                    )),
                 ]),
                 const SizedBox(height: 10),
-                Text(value, style: t.textTheme.headlineSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(value,
+                    style: t.textTheme.headlineSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
                 Text(label,
                     maxLines: 2,
@@ -147,7 +158,7 @@ class SectionCard extends StatelessWidget {
                 Expanded(
                     child: Text(title,
                         style: Theme.of(context).textTheme.titleMedium)),
-                if (action != null) action!,
+                if (action != null) Flexible(child: action!),
               ]),
               const SizedBox(height: 14),
               child,
@@ -205,156 +216,299 @@ class Wordmark extends StatelessWidget {
             color: onDark ? Colors.white : AppColors.navy,
             borderRadius: BorderRadius.circular(10)),
         child: Icon(Icons.home_rounded,
-                color: onDark ? AppColors.navy : Colors.white, size: 20),
+            color: onDark ? AppColors.navy : Colors.white, size: 20),
       ),
       if (!compact) ...[
         const SizedBox(width: 10),
-        Text('RENTGURU',
-            style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
-                color: onDark ? Colors.white : AppColors.ink)),
+        Flexible(
+            child: Text('RENTGURU',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                    color: onDark ? Colors.white : AppColors.ink))),
       ],
     ]);
   }
 }
 
-/// White left sidebar + top header on wide screens; bottom nav on mobile.
-/// Wraps every authenticated section via the router builder.
-class AppShell extends StatelessWidget {
+/// White left sidebar + top header on wide screens, icon rail on medium
+/// screens, bottom nav on mobile. Wraps authenticated sections via router.
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.location, required this.child});
   final String location;
   final Widget child;
 
+  @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  final _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
   bool _active(NavItem n) =>
-      location == n.route ||
-      (n.matchPrefix != null && location.startsWith(n.matchPrefix!));
+      widget.location == n.route ||
+      (n.matchPrefix != null && widget.location.startsWith(n.matchPrefix!));
+
+  void _submitSearch(String value) {
+    final q = value.trim();
+    context.go(q.isEmpty
+        ? RouteName.propertyListing
+        : '${RouteName.propertyListing}?q=${Uri.encodeQueryComponent(q)}');
+  }
+
+  Future<void> _signOut() async {
+    try {
+      await SupabaseService.auth.signOut();
+      if (mounted) context.go(RouteName.login);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(ErrorMapper.friendly(e))));
+      }
+    }
+  }
+
+  void _showMore(List<NavItem> items) {
+    showModalBottomSheet(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final n in items)
+              ListTile(
+                leading: Icon(n.icon),
+                title: Text(n.label),
+                selected: _active(n),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  context.go(n.route);
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('Sign out'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _signOut();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Plain banner when signed in but profile/database setup incomplete.
+  Widget _profileBanner() {
+    final message = ref.watch(authStateProvider).value?.profileError;
+    if (message == null || message.isEmpty) return const SizedBox.shrink();
+    return MaterialBanner(
+      content: Text(message),
+      leading: const Icon(Icons.info_outline, color: AppColors.amber),
+      backgroundColor: AppColors.amber.withValues(alpha: 0.12),
+      actions: [
+        TextButton(
+          onPressed: () => ref.invalidate(authStateProvider),
+          child: const Text('Retry'),
+        ),
+      ],
+    );
+  }
+
+  Widget _header({required bool compact}) {
+    return Container(
+      height: 64,
+      padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 24),
+      decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(bottom: BorderSide(color: AppColors.border))),
+      child: Row(children: [
+        // Flexible search: shrinks instead of overflowing narrow widths.
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: TextField(
+              controller: _searchCtrl,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Search properties…',
+                prefixIcon:
+                    const Icon(Icons.search, size: 19, color: AppColors.slate),
+                suffixIcon: _searchCtrl.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear, size: 18),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() {});
+                        },
+                      ),
+                fillColor: AppColors.bg,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              ),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: _submitSearch,
+            ),
+          ),
+        ),
+        const Spacer(),
+        IconButton(
+          tooltip: 'Notifications',
+          icon:
+              const Icon(Icons.notifications_outlined, color: AppColors.slate),
+          onPressed: () => context.go(RouteName.notifications),
+        ),
+        const SizedBox(width: 8),
+        InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () => context.go(RouteName.profile),
+          child: const CircleAvatar(
+            radius: 17,
+            backgroundColor: AppColors.navy,
+            child: Icon(Icons.person, size: 18, color: Colors.white),
+          ),
+        ),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = location.startsWith('/admin');
+    final isAdmin = widget.location.startsWith('/admin');
     final items = isAdmin ? adminNav : shellNav;
-    final wide = MediaQuery.sizeOf(context).width >= 1024;
-    if (!wide) {
-      final idx = items.indexWhere(_active);
+    final width = MediaQuery.sizeOf(context).width;
+    // Breakpoints: >=1024 full sidebar, 720-1023 icon rail, <720 bottom nav.
+    if (width < 720) {
+      final primary = items.take(4).toList();
+      final idx = primary.indexWhere(_active);
       return Scaffold(
-        body: child,
+        body: Column(children: [
+          _header(compact: true),
+          _profileBanner(),
+          Expanded(child: widget.child),
+        ]),
         bottomNavigationBar: NavigationBar(
-          selectedIndex: idx < 0 ? 0 : (idx > 4 ? 4 : idx),
+          selectedIndex: idx < 0 ? 4 : idx,
           destinations: [
-            for (final n in items.take(5))
+            for (final n in primary)
               NavigationDestination(icon: Icon(n.icon), label: n.label),
+            const NavigationDestination(
+                icon: Icon(Icons.more_horiz), label: 'More'),
           ],
-          onDestinationSelected: (i) => context.go(items[i].route),
+          onDestinationSelected: (i) {
+            if (i < primary.length) {
+              context.go(primary[i].route);
+            } else {
+              _showMore(items.skip(4).toList());
+            }
+          },
         ),
       );
     }
+    final rail = width < 1024;
     return Scaffold(
       body: Row(children: [
         Container(
-          width: 248,
+          width: rail ? 76 : 248,
           decoration: const BoxDecoration(
-              color: Colors.white,
               border: Border(right: BorderSide(color: AppColors.border))),
-          child: Column(children: [
-            const Padding(
-                padding: EdgeInsets.fromLTRB(20, 22, 20, 18),
-                child:
-                    Align(alignment: Alignment.centerLeft, child: Wordmark())),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                children: [
-                  for (final n in items)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Material(
-                        color: _active(n)
-                            ? AppColors.navy.withValues(alpha: 0.08)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                        child: ListTile(
-                          dense: true,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                          leading: Icon(n.icon,
-                              size: 20,
-                              color: _active(n)
-                                  ? AppColors.navy
-                                  : AppColors.slate),
-                          title: Text(n.label,
-                              style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: _active(n)
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: _active(n)
-                                      ? AppColors.navy
-                                      : AppColors.slate)),
-                          onTap: () => context.go(n.route),
+          child: Material(
+              color: Colors.white,
+              child: Column(children: [
+                Padding(
+                    padding: EdgeInsets.fromLTRB(
+                        rail ? 12 : 20, 22, rail ? 12 : 20, 18),
+                    child: Align(
+                        alignment:
+                            rail ? Alignment.center : Alignment.centerLeft,
+                        child: Wordmark(compact: rail))),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: [
+                      for (final n in items)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Material(
+                            color: _active(n)
+                                ? AppColors.navy.withValues(alpha: 0.08)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            child: rail
+                                ? IconButton(
+                                    tooltip: n.label,
+                                    icon: Icon(n.icon,
+                                        size: 21,
+                                        color: _active(n)
+                                            ? AppColors.navy
+                                            : AppColors.slate),
+                                    onPressed: () => context.go(n.route),
+                                  )
+                                : ListTile(
+                                    dense: true,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(10)),
+                                    leading: Icon(n.icon,
+                                        size: 20,
+                                        color: _active(n)
+                                            ? AppColors.navy
+                                            : AppColors.slate),
+                                    title: Text(n.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: _active(n)
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: _active(n)
+                                                ? AppColors.navy
+                                                : AppColors.slate)),
+                                    onTap: () => context.go(n.route),
+                                  ),
+                          ),
                         ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const Divider(),
-            ListTile(
-              dense: true,
-              leading:
-                  const Icon(Icons.logout, size: 20, color: AppColors.slate),
-              title: const Text('Sign out',
-                  style: TextStyle(fontSize: 14, color: AppColors.slate)),
-              onTap: () => context.go(RouteName.login),
-            ),
-            const SizedBox(height: 12),
-          ]),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                if (rail)
+                  IconButton(
+                    tooltip: 'Sign out',
+                    icon: const Icon(Icons.logout,
+                        size: 20, color: AppColors.slate),
+                    onPressed: _signOut,
+                  )
+                else
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.logout,
+                        size: 20, color: AppColors.slate),
+                    title: const Text('Sign out',
+                        style: TextStyle(fontSize: 14, color: AppColors.slate)),
+                    onTap: _signOut,
+                  ),
+                const SizedBox(height: 12),
+              ])),
         ),
         Expanded(
           child: Column(children: [
-            Container(
-              height: 64,
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(bottom: BorderSide(color: AppColors.border))),
-              child: Row(children: [
-                SizedBox(
-                  width: 340,
-                  child: TextField(
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: 'Search properties, tenants…',
-                      prefixIcon: const Icon(Icons.search,
-                          size: 19, color: AppColors.slate),
-                      fillColor: AppColors.bg,
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
-                    ),
-                    onSubmitted: (_) => context.go(RouteName.propertyListing),
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  tooltip: 'Notifications',
-                  icon: const Icon(Icons.notifications_outlined,
-                      color: AppColors.slate),
-                  onPressed: () => context.go(RouteName.notifications),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () => context.go(RouteName.profile),
-                  child: const CircleAvatar(
-                    radius: 17,
-                    backgroundColor: AppColors.navy,
-                    child: Icon(Icons.person, size: 18, color: Colors.white),
-                  ),
-                ),
-              ]),
-            ),
-            Expanded(child: child),
+            _header(compact: rail),
+            _profileBanner(),
+            Expanded(child: widget.child),
           ]),
         ),
       ]),

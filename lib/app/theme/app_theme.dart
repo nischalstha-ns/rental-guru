@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Stitch design system: navy primary, green accent, slate text,
-/// #F9FAFB background, white rounded cards, Manrope headings, Inter body.
+/// #F9FAFB background, white rounded cards.
+///
+/// Typography uses only the bundled Inter font (declared in pubspec.yaml
+/// under `flutter: fonts:`). No runtime font fetching: google_fonts caused
+/// a flash of fallback text (FOUT) and failed offline.
 abstract class AppColors {
   static const navy = Color(0xFF1F3A8A);
   static const navyDark = Color(0xFF172C6B);
@@ -18,10 +21,24 @@ abstract class AppColors {
 abstract class AppTheme {
   AppTheme._();
 
+  /// Bundled font family name, matching pubspec.yaml.
+  static const fontFamily = 'Inter';
+
   static TextTheme _text(Color ink, Color slate) {
-    final base = GoogleFonts.interTextTheme();
-    TextStyle h(double size, FontWeight w) => GoogleFonts.manrope(
-        fontSize: size, fontWeight: w, color: ink, letterSpacing: -0.3);
+    const base = TextTheme();
+    TextStyle h(double size, FontWeight w) => TextStyle(
+        fontFamily: fontFamily,
+        fontSize: size,
+        fontWeight: w,
+        color: ink,
+        letterSpacing: -0.3);
+    TextStyle body(double size, Color color,
+            [FontWeight w = FontWeight.w400]) =>
+        TextStyle(
+            fontFamily: fontFamily,
+            fontSize: size,
+            fontWeight: w,
+            color: color);
     return base.copyWith(
       displaySmall: h(32, FontWeight.w800),
       headlineMedium: h(26, FontWeight.w800),
@@ -29,11 +46,10 @@ abstract class AppTheme {
       titleLarge: h(19, FontWeight.w700),
       titleMedium: h(16, FontWeight.w700),
       titleSmall: h(14, FontWeight.w600),
-      bodyLarge: base.bodyLarge?.copyWith(color: ink, fontSize: 15),
-      bodyMedium: base.bodyMedium?.copyWith(color: ink, fontSize: 14),
-      bodySmall: base.bodySmall?.copyWith(color: slate, fontSize: 12.5),
-      labelLarge:
-          base.labelLarge?.copyWith(color: ink, fontWeight: FontWeight.w600),
+      bodyLarge: body(15, ink),
+      bodyMedium: body(14, ink),
+      bodySmall: body(12.5, slate),
+      labelLarge: body(14, ink, FontWeight.w600),
     );
   }
 
@@ -58,6 +74,7 @@ abstract class AppTheme {
     final radius = BorderRadius.circular(14);
     return ThemeData(
       useMaterial3: true,
+      fontFamily: fontFamily,
       colorScheme: cs,
       scaffoldBackgroundColor: AppColors.bg,
       textTheme: _text(AppColors.ink, AppColors.slate),
@@ -70,7 +87,10 @@ abstract class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: Border(bottom: BorderSide(color: AppColors.border)),
         titleTextStyle: TextStyle(
-            fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink),
+            fontFamily: fontFamily,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppColors.ink),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
@@ -84,8 +104,10 @@ abstract class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
-        hintStyle: const TextStyle(color: AppColors.slate),
-        labelStyle: const TextStyle(color: AppColors.slate),
+        hintStyle:
+            const TextStyle(fontFamily: fontFamily, color: AppColors.slate),
+        labelStyle:
+            const TextStyle(fontFamily: fontFamily, color: AppColors.slate),
         border: OutlineInputBorder(
             borderRadius: radius,
             borderSide: const BorderSide(color: AppColors.border)),
@@ -103,21 +125,25 @@ abstract class AppTheme {
               backgroundColor: AppColors.navy,
               foregroundColor: Colors.white,
               elevation: 0,
-              textStyle:
-                  const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+              textStyle: const TextStyle(
+                  fontFamily: fontFamily,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 15),
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: radius))),
       filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
               backgroundColor: AppColors.green,
               foregroundColor: Colors.white,
-              textStyle: const TextStyle(fontWeight: FontWeight.w600),
+              textStyle: const TextStyle(
+                  fontFamily: fontFamily, fontWeight: FontWeight.w600),
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: radius))),
       outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.navy,
-              textStyle: const TextStyle(fontWeight: FontWeight.w600),
+              textStyle: const TextStyle(
+                  fontFamily: fontFamily, fontWeight: FontWeight.w600),
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: radius),
               side: const BorderSide(color: AppColors.border))),
@@ -127,29 +153,37 @@ abstract class AppTheme {
         backgroundColor: Colors.white,
         selectedColor: const Color(0xFFDBEAFE),
         side: const BorderSide(color: AppColors.border),
-        labelStyle: const TextStyle(color: AppColors.ink, fontSize: 13),
+        labelStyle: const TextStyle(
+            fontFamily: fontFamily, color: AppColors.ink, fontSize: 13),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
       listTileTheme: const ListTileThemeData(
         iconColor: AppColors.slate,
         titleTextStyle: TextStyle(
-            color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.w500),
-        subtitleTextStyle: TextStyle(color: AppColors.slate, fontSize: 13),
+            fontFamily: fontFamily,
+            color: AppColors.ink,
+            fontSize: 15,
+            fontWeight: FontWeight.w500),
+        subtitleTextStyle: TextStyle(
+            fontFamily: fontFamily, color: AppColors.slate, fontSize: 13),
       ),
       dividerTheme: const DividerThemeData(color: AppColors.border, space: 1),
       dataTableTheme: const DataTableThemeData(
         headingRowColor: WidgetStatePropertyAll(Color(0xFFF1F5F9)),
         headingTextStyle: TextStyle(
+            fontFamily: fontFamily,
             color: AppColors.slate,
             fontWeight: FontWeight.w600,
             fontSize: 12.5),
-        dataTextStyle: TextStyle(color: AppColors.ink, fontSize: 13.5),
+        dataTextStyle: TextStyle(
+            fontFamily: fontFamily, color: AppColors.ink, fontSize: 13.5),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.white,
         indicatorColor: const Color(0xFFDBEAFE),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+            fontFamily: fontFamily,
             fontSize: 12,
             fontWeight: s.contains(WidgetState.selected)
                 ? FontWeight.w700
@@ -169,7 +203,8 @@ abstract class AppTheme {
           backgroundColor: AppColors.green, foregroundColor: Colors.white),
       snackBarTheme: SnackBarThemeData(
           backgroundColor: AppColors.ink,
-          contentTextStyle: const TextStyle(color: Colors.white),
+          contentTextStyle:
+              const TextStyle(fontFamily: fontFamily, color: Colors.white),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           behavior: SnackBarBehavior.floating),

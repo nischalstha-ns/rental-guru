@@ -9,17 +9,31 @@ verification.
 
 ### 1. Supabase project (owner step)
 1. Create or unpause a project at supabase.com.
-2. In SQL Editor run, in order:
-   - `supabase/migrations/initial.sql` (fresh project only)
-   - `supabase/rls-policies.sql`
-   - `supabase/storage-policies.sql`
-   - Existing project instead: run
-     `supabase/migrations/20261230000000_security_fixes.sql`.
-3. Authentication → enable Email. For first testing you may disable
-   "Confirm email", or keep it on (profile is created by trigger).
-4. Copy Project URL + publishable/anon key from Settings → API.
+2. **Fresh project:** open Dashboard → SQL Editor → New query, paste
+   the whole of `supabase/SETUP-ALL-IN-ONE.sql`, and click Run **once**.
+   It combines `supabase/migrations/initial.sql` →
+   `supabase/rls-policies.sql` → `supabase/storage-policies.sql` →
+   the `notifications` table + RLS, in that order. Do not re-run it:
+   the initial-schema part creates types/tables and is not idempotent.
+   **Existing project** (initial schema already applied): do not run
+   the all-in-one file; run the rerunnable
+   `supabase/migrations/20261230000000_security_fixes.sql` instead
+   (same RLS/storage logic plus `notifications`).
+3. Authentication → URL Configuration:
+   - Site URL: `https://rental-guru-weld.vercel.app`
+   - Redirect URLs: add exactly
+     `https://rental-guru-weld.vercel.app/#/reset-password`
+     (password-reset emails only return to allow-listed URLs; update
+     both if the app moves to a custom domain).
+4. Authentication → Providers → Email: enable Email, then choose
+   "Confirm email": **on** before real users (new users must click the
+   confirmation link before signing in; their profile is still created
+   by trigger), or **off** for first testing only (instant sign-in,
+   but anyone can register with an email they do not own).
+5. Copy Project URL + publishable/anon key from Settings → API.
    **Never** put the service-role key in the app.
-5. Make yourself admin after registering once (SQL Editor):
+6. Make yourself admin after registering once (SQL Editor), then sign
+   out/in:
    `update public.profiles set role='admin' where id = (select id from auth.users where email='you@example.com');`
 
 ### 2. Run the app

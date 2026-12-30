@@ -1,9 +1,15 @@
-﻿import 'package:flutter/material.dart';
-import '../../../../app/theme/app_theme.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
 import '../../../../app/router/route_names.dart';
+import '../../../../app/theme/app_theme.dart';
+import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/error_view.dart';
+import '../../../../core/widgets/stitch.dart';
+import '../../data/models/property_model.dart';
 import '../../../properties/domain/providers/property_provider.dart';
+import 'edit_property_screen.dart';
 
 class MyPropertiesScreen extends ConsumerWidget {
   const MyPropertiesScreen({super.key});
@@ -17,26 +23,121 @@ class MyPropertiesScreen extends ConsumerWidget {
         child: const Icon(Icons.add),
       ),
       body: props.when(
-        data: (d) => RefreshIndicator(
-          onRefresh: () async => ref.refresh(myPropertiesProvider),
-          child: ListView.builder(
-            padding: const EdgeInsets.all(8),
-            itemCount: d.length,
-            itemBuilder: (_, i) => PropertyCard(property: d[i]),
-          ),
-        ),
+        data: (d) {
+          if (d.isEmpty) {
+            return RefreshIndicator(
+              onRefresh: () async => ref.refresh(myPropertiesProvider.future),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  const SizedBox(height: 100),
+                  const Icon(Icons.home_outlined, size: 48),
+                  const SizedBox(height: 16),
+                  const Text('No properties yet. Add your first property.',
+                      textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: FilledButton.icon(
+                      onPressed: () => context.push(RouteName.addProperty),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add Property'),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+          return RefreshIndicator(
+            onRefresh: () async => ref.refresh(myPropertiesProvider.future),
+            child: ListView.builder(
+              padding: const EdgeInsets.all(8),
+              itemCount: d.length,
+              itemBuilder: (_, i) => _MyPropertyCard(property: d[i]),
+            ),
+          );
+        },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => ErrorView.fromError(e,
+            onRetry: () => ref.invalidate(myPropertiesProvider)),
       ),
     );
   }
 }
 
-class PropertyCard extends StatelessWidget {
-  final dynamic property;
-  const PropertyCard({super.key, required this.property});
+class _MyPropertyCard extends ConsumerWidget {
+  final PropertyModel property;
+  const _MyPropertyCard({required this.property});
+
+  Future<void> _manage(BuildContext context, WidgetRef ref) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.visibility_outlined),
+            title: const Text('View listing'),
+            onTap: () => Navigator.pop(sheetContext, 'view'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('Edit property'),
+            onTap: () => Navigator.pop(sheetContext, 'edit'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline, color: AppColors.red),
+            title: const Text('Delete property',
+                style: TextStyle(color: AppColors.red)),
+            onTap: () => Navigator.pop(sheetContext, 'delete'),
+          ),
+        ]),
+      ),
+    );
+    if (!context.mounted || action == null) return;
+    switch (action) {
+      case 'view':
+        context.push('/properties/${property.id}');
+      case 'edit':
+        await Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => EditPropertyScreen(property: property)));
+        ref.invalidate(myPropertiesProvider);
+      case 'delete':
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Delete property?'),
+            content: Text('Delete "${property.title}"? This cannot be undone.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Delete')),
+            ],
+          ),
+        );
+        if (confirmed != true || !context.mounted) return;
+        final result =
+            await ref.read(propertyRepositoryProvider).delete(property.id);
+        if (!context.mounted) return;
+        result.fold(
+          (l) => ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(ErrorMapper.friendly(l)))),
+          (_) {
+            ref.invalidate(myPropertiesProvider);
+            ref.invalidate(propertyListProvider);
+            ref.invalidate(propertyDetailProvider(property.id));
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Property deleted')));
+          },
+        );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Card(
       margin: const EdgeInsets.all(8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -53,19 +154,27 @@ class PropertyCard extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text(property.title ?? '', style: Theme.of(context).textTheme.titleMedium)),
+              Expanded(
+                  child: Text(property.title,
+                      style: Theme.of(context).textTheme.titleMedium)),
+              const SizedBox(width: 8),
+              StatusPill(property.verificationStatus),
+              const SizedBox(width: 8),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primaryContainer),
-                onPressed: () {},
-                child: const Text('Manage', style: TextStyle(color: Colors.white)),
+                onPressed: () => _manage(context, ref),
+                child: const Text('Manage'),
               ),
             ]),
             const SizedBox(height: 4),
             Text(
-              '\$${property.pricePerMonth?.toStringAsFixed(0) ?? ''}/mo',
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.primary),
+              'Rs. ${property.monthlyRent.toStringAsFixed(0)}/mo',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyLarge
+                  ?.copyWith(color: Theme.of(context).colorScheme.primary),
             ),
           ]),
         ),

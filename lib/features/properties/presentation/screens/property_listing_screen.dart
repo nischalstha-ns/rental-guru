@@ -1,52 +1,141 @@
 import 'package:flutter/material.dart';
-import '../../../../app/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import './property_detail_screen.dart';
-import '../../../properties/domain/providers/property_provider.dart';
+import 'package:go_router/go_router.dart';
 
-class PropertyListingScreen extends ConsumerWidget {
+import '../../../../app/theme/app_theme.dart';
+import '../../../../core/widgets/error_view.dart';
+import '../../data/models/property_model.dart';
+import '../../../properties/domain/providers/property_provider.dart';
+import './property_detail_screen.dart';
+
+class PropertyListingScreen extends ConsumerStatefulWidget {
   const PropertyListingScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PropertyListingScreen> createState() =>
+      _PropertyListingScreenState();
+}
+
+class _PropertyListingScreenState extends ConsumerState<PropertyListingScreen> {
+  final _searchCtrl = TextEditingController();
+  String? _query; // null = follow the ?q= route parameter (header search)
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final routeQuery = GoRouterState.of(context).uri.queryParameters['q'] ?? '';
+    final query = (_query ?? routeQuery).trim().toLowerCase();
+    if (_query == null && _searchCtrl.text != routeQuery) {
+      _searchCtrl.text = routeQuery;
+    }
     final props = ref.watch(propertyListProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Properties')),
-      body: props.when(
-        data: (d) {
-          if (d.isEmpty) {
-            return const Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.home_outlined, size: 48),
-                SizedBox(height: 16),
-                Text('No properties yet'),
-              ]),
-            );
-          }
-          return RefreshIndicator(
-            onRefresh: () async => ref.refresh(propertyListProvider),
-            child: ListView.builder(
-              padding: const EdgeInsets.all(8),
-              itemCount: d.length,
-              itemBuilder: (_, i) => PropertyCard(property: d[i]),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: TextField(
+            controller: _searchCtrl,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'Search by name, city or address…',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: query.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => setState(() {
+                        _query = '';
+                        _searchCtrl.clear();
+                      }),
+                    ),
             ),
-          );
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
-      ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        ),
+        Expanded(
+          child: props.when(
+            data: (d) {
+              final filtered = query.isEmpty
+                  ? d
+                  : d
+                      .where((p) => [
+                            p.title,
+                            p.city ?? '',
+                            p.addressLine ?? '',
+                            p.district ?? '',
+                            p.description ?? '',
+                          ].join(' ').toLowerCase().contains(query))
+                      .toList();
+              if (filtered.isEmpty) {
+                return RefreshIndicator(
+                  onRefresh: () async =>
+                      ref.refresh(propertyListProvider.future),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      const SizedBox(height: 100),
+                      const Icon(Icons.home_outlined, size: 48),
+                      const SizedBox(height: 16),
+                      Text(
+                        query.isEmpty
+                            ? 'No properties yet'
+                            : 'No properties match "$query"',
+                        textAlign: TextAlign.center,
+                      ),
+                      if (query.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Center(
+                          child: OutlinedButton(
+                            onPressed: () => setState(() {
+                              _query = '';
+                              _searchCtrl.clear();
+                            }),
+                            child: const Text('Clear search'),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              }
+              return RefreshIndicator(
+                onRefresh: () async => ref.refresh(propertyListProvider.future),
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(8),
+                  itemCount: filtered.length,
+                  itemBuilder: (_, i) => PropertyCard(property: filtered[i]),
+                ),
+              );
+            },
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => ErrorView.fromError(e,
+                onRetry: () => ref.invalidate(propertyListProvider)),
+          ),
+        ),
+      ]),
     );
   }
 }
 
 class PropertyCard extends StatelessWidget {
-  final dynamic property;
+  final PropertyModel property;
   const PropertyCard({super.key, required this.property});
   @override
   Widget build(BuildContext context) {
+    final description = property.description ?? '';
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: InkWell(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PropertyDetailScreen(propertyId: property.id))),
+        onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => PropertyDetailScreen(propertyId: property.id))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Image.asset(
             'assets/images/sample_house.jpg',
@@ -61,38 +150,53 @@ class PropertyCard extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text(property.title ?? '', style: Theme.of(context).textTheme.titleLarge)),
+                Expanded(
+                    child: Text(property.title,
+                        style: Theme.of(context).textTheme.titleLarge)),
                 Container(
                   margin: const EdgeInsets.only(left: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: AppColors.green.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-                  child: Text('\$${property.monthlyRent?.toStringAsFixed(0) ?? ''}', style: Theme.of(context).textTheme.titleSmall),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                      color: AppColors.green.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12)),
+                  child: Text(
+                      'Rs. ${property.monthlyRent.toStringAsFixed(0)}/mo',
+                      style: Theme.of(context).textTheme.titleSmall),
                 ),
               ]),
-            ]),
-          ),
-          Row(children: [
-            _infoChip(context, Icons.bedroom_parent, '${property.bedrooms ?? 0} Beds'),
-            _infoChip(context, Icons.bathtub, '${property.bathrooms ?? 0} Baths'),
-            _infoChip(context, Icons.square_foot, '${property.areaSqFt ?? 0} sqft'),
-          ]),
-          if (property.description != null && property.description.toString().isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              property.description.toString().length > 80
-                  ? '${property.description.toString().substring(0, 80)}...'
-                  : property.description.toString(),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-          Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 4),
-            child: Row(children: [
-              const Icon(Icons.location_on_outlined, size: 16),
-              const SizedBox(width: 4),
-              Expanded(child: Text('${property.city ?? ''}, ${property.province ?? property.district ?? ''}', style: Theme.of(context).textTheme.bodySmall)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                _infoChip(context, Icons.bedroom_parent,
+                    '${property.bedrooms ?? 0} Beds'),
+                _infoChip(
+                    context, Icons.bathtub, '${property.bathrooms ?? 0} Baths'),
+                _infoChip(context, Icons.square_foot,
+                    '${property.areaSqFt ?? 0} sqft'),
+              ]),
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  description.length > 80
+                      ? '${description.substring(0, 80)}...'
+                      : description,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              const SizedBox(height: 8),
+              Row(children: [
+                const Icon(Icons.location_on_outlined, size: 16),
+                const SizedBox(width: 4),
+                Expanded(
+                    child: Text(
+                        '${property.city ?? ''}, ${property.province ?? property.district ?? ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall)),
+              ]),
             ]),
           ),
         ]),
@@ -101,12 +205,9 @@ class PropertyCard extends StatelessWidget {
   }
 
   Widget _infoChip(BuildContext ctx, IconData icon, String label) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Chip(
-        avatar: Icon(icon, size: 16),
-        label: Text(label, style: Theme.of(ctx).textTheme.labelSmall),
-      ),
+    return Chip(
+      avatar: Icon(icon, size: 16),
+      label: Text(label, style: Theme.of(ctx).textTheme.labelSmall),
     );
   }
 }

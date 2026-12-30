@@ -1,14 +1,22 @@
-﻿import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
 import '../../../../app/router/route_names.dart';
+import '../../../../core/errors/failure.dart';
 import '../../domain/providers/auth_provider.dart';
 
+/// Set a new password from a password-recovery session (the link in the
+/// reset email lands here via `/#/reset-password` and Supabase emits a
+/// passwordRecovery auth event). Without a session there is nothing to
+/// update, so we say so plainly instead of failing on submit.
 class ResetPasswordScreen extends ConsumerStatefulWidget {
   const ResetPasswordScreen({super.key});
   @override
-  ConsumerState<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
+  ConsumerState<ResetPasswordScreen> createState() =>
+      _ResetPasswordScreenState();
 }
+
 class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   final _form = GlobalKey<FormState>();
   final _passCtrl = TextEditingController();
@@ -18,41 +26,142 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   String? _error;
   bool _success = false;
 
-  @override void dispose() { _passCtrl.dispose(); _confirmCtrl.dispose(); super.dispose(); }
+  @override
+  void dispose() {
+    _passCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _handleSubmit() async {
     if (!_form.currentState!.validate()) return;
-    setState(() { _loading = true; _error = null; });
-    final result = await ref.read(authRepositoryProvider).updatePassword(_passCtrl.text);
-    result.fold(
-      (l) => setState(() => _error = l.toString()),
-      (_) => setState(() => _success = true),
-    );
-    setState(() => _loading = false);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final result =
+          await ref.read(authRepositoryProvider).updatePassword(_passCtrl.text);
+      if (!mounted) return;
+      if (result.isFailure) {
+        setState(() => _error = result.getFailure().message);
+        return;
+      }
+      // End the recovery session so the user signs in fresh with the new
+      // password (and the router stops forcing this screen).
+      try {
+        await ref.read(authRepositoryProvider).signOut();
+      } catch (_) {
+        // Password was still updated; signing in again will sort it out.
+      }
+      if (!mounted) return;
+      setState(() => _success = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('New Password'), leading: BackButton()),
-      body: SafeArea(child: Padding(padding: const EdgeInsets.all(24), child: _success ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+    final authAsync = ref.watch(authStateProvider);
+    final authState = authAsync.valueOrNull;
+
+    Widget body;
+    if (_success) {
+      body = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         Icon(Icons.check_circle, size: 64, color: theme.colorScheme.primary),
-        const SizedBox(height: 16), Text('Password updated!', style: theme.textTheme.titleLarge),
-        const SizedBox(height: 32), SizedBox(width: double.infinity, height: 50, child: ElevatedButton(onPressed: () => context.go(RouteName.login), child: const Text('Sign In'))),
-      ]) : Form(key: _form, child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        if (_error != null) Container(margin: const EdgeInsets.only(bottom: 16), padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: theme.colorScheme.errorContainer, borderRadius: BorderRadius.circular(8)),
-          child: Text(_error!, style: theme.textTheme.bodySmall)),
-        TextFormField(controller: _passCtrl, obscureText: _obscure, decoration: InputDecoration(labelText: 'New Password', prefixIcon: const Icon(Icons.lock_outline),
-          suffixIcon: IconButton(icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility), onPressed: () => setState(() => _obscure = !_obscure))), validator: (v) => (v == null || v.length < 8) ? 'Min 8 characters' : null),
         const SizedBox(height: 16),
-        TextFormField(controller: _confirmCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Confirm New Password', prefixIcon: Icon(Icons.lock_outline)),
-          validator: (v) => v != _passCtrl.text ? 'Passwords do not match' : null),
+        Text('Password updated!', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text('Sign in with your new password.',
+            style: theme.textTheme.bodyMedium),
         const SizedBox(height: 32),
-        SizedBox(width: double.infinity, height: 50, child: ElevatedButton(onPressed: _loading ? null : _handleSubmit,
-          child: _loading ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Update Password'))),
-      ]))),
-    ));
+        SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton(
+                onPressed: () => context.go(RouteName.login),
+                child: const Text('Sign In'))),
+      ]);
+    } else if (authState == null && !authAsync.hasError) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (authState?.user == null) {
+      body = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(Icons.link_off, size: 64, color: theme.colorScheme.error),
+        const SizedBox(height: 16),
+        Text('This reset link is invalid or has expired.',
+            textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text('Request a new password reset link and try again.',
+            textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 32),
+        SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton(
+                onPressed: () => context.go(RouteName.forgotPassword),
+                child: const Text('Request New Link'))),
+        const SizedBox(height: 12),
+        TextButton(
+            onPressed: () => context.go(RouteName.login),
+            child: const Text('Back to Sign In')),
+      ]);
+    } else {
+      body = Form(
+          key: _form,
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (_error != null)
+              Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                      color: theme.colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(8)),
+                  child: Text(_error!, style: theme.textTheme.bodySmall)),
+            TextFormField(
+                controller: _passCtrl,
+                obscureText: _obscure,
+                decoration: InputDecoration(
+                    labelText: 'New Password',
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                        icon: Icon(
+                            _obscure ? Icons.visibility_off : Icons.visibility),
+                        onPressed: () => setState(() => _obscure = !_obscure))),
+                validator: (v) =>
+                    (v == null || v.length < 8) ? 'Min 8 characters' : null),
+            const SizedBox(height: 16),
+            TextFormField(
+                controller: _confirmCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                    labelText: 'Confirm New Password',
+                    prefixIcon: Icon(Icons.lock_outline)),
+                validator: (v) =>
+                    v != _passCtrl.text ? 'Passwords do not match' : null),
+            const SizedBox(height: 32),
+            SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                    onPressed: _loading ? null : _handleSubmit,
+                    child: _loading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('Update Password'))),
+          ]));
+    }
+
+    return Scaffold(
+      // No back button: during password recovery the router keeps the
+      // user here until the password is reset or they sign out.
+      appBar: AppBar(
+          title: const Text('New Password'), automaticallyImplyLeading: false),
+      body: SafeArea(
+          child: Padding(padding: const EdgeInsets.all(24), child: body)),
+    );
   }
 }

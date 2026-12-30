@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -18,21 +18,77 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Rent Guru — rental management for tenants, landlords and property managers in Nepal: properties, applications, leases, rent payments and maintenance requests.">
+  <meta name="theme-color" content="#1F3A8A">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="rental_management_system">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Rent Guru">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>rental_management_system</title>
+  <title>Rent Guru</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    /* Loading splash: shown until Flutter paints its first frame. */
+    #loading-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      background: #1F3A8A;
+      color: #FFFFFF;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      text-align: center;
+    }
+    #loading-splash .brand {
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    #loading-splash .tagline {
+      font-size: 14px;
+      opacity: 0.85;
+      margin-top: -12px;
+    }
+    #loading-splash .spinner {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, 0.3);
+      border-top-color: #FFFFFF;
+      animation: rent-guru-spin 0.9s linear infinite;
+    }
+    @keyframes rent-guru-spin {
+      to { transform: rotate(360deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #loading-splash .spinner { animation: none; }
+    }
+  </style>
 </head>
 <body>
+  <div id="loading-splash" role="status" aria-label="Loading Rent Guru">
+    <div class="brand">Rent Guru</div>
+    <div class="tagline">Rental management for Nepal</div>
+    <div class="spinner" aria-hidden="true"></div>
+  </div>
+  <script>
+    // Remove the splash as soon as Flutter renders its first frame.
+    window.addEventListener('flutter-first-frame', function () {
+      var splash = document.getElementById('loading-splash');
+      if (splash) splash.remove();
+    });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
+import '../../../../core/errors/failure.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/widgets/stitch.dart';
@@ -34,24 +37,51 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _loading = true;
       _errorMsg = null;
     });
-    final result = await ref
-        .read(authRepositoryProvider)
-        .signIn(_emailCtrl.text.trim(), _passCtrl.text);
-    result.fold(
-      (l) => setState(() => _errorMsg = l.toString()),
-      (_) async {
-        final state = await ref.read(authStateProvider.future);
-        if (!mounted) return;
-        switch (state.accountStatus) {
-          case 'suspended':
-            context.go(RouteName.accountStatus);
-            break;
-          default:
-            context.go(RouteName.dashboard);
-        }
-      },
-    );
-    setState(() => _loading = false);
+    try {
+      final result = await ref
+          .read(authRepositoryProvider)
+          .signIn(_emailCtrl.text.trim(), _passCtrl.text);
+      if (!mounted) return;
+      if (result.isFailure) {
+        setState(() => _errorMsg = result.getFailure().message);
+        return;
+      }
+      // Wait for the auth stream to publish the signed-in state (profile
+      // included) instead of reading a possibly stale cached value, then
+      // land on the dashboard for the user's role. The router redirect
+      // does the same on refresh, so navigating here is idempotent.
+      final state = await _waitForSignedIn();
+      if (!mounted) return;
+      if (state == null) {
+        setState(() => _errorMsg =
+            'You are signed in, but we could not load your account. '
+                'Please try again.');
+        return;
+      }
+      context.go(state.homeRoute);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<AuthState?> _waitForSignedIn() async {
+    final current = ref.read(authStateProvider).valueOrNull;
+    if (current?.user != null) return current;
+    final completer = Completer<AuthState?>();
+    final subscription = ref.listenManual(authStateProvider, (_, next) {
+      final state = next.valueOrNull;
+      if (state?.user != null && !completer.isCompleted) {
+        completer.complete(state);
+      }
+    });
+    try {
+      return await completer.future.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => null,
+      );
+    } finally {
+      subscription.close();
+    }
   }
 
   @override
@@ -114,7 +144,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                                   : Icons.visibility),
                                               onPressed: () => setState(
                                                   () => _obscure = !_obscure))),
-                                      validator: Validators.password),
+                                      // Required only on login: the
+                                      // min-length rule is for new
+                                      // passwords (register/reset), and
+                                      // must not lock out existing
+                                      // accounts with shorter ones.
+                                      validator: (v) => (v == null || v.isEmpty)
+                                          ? 'Password is required'
+                                          : null),
                                 ])),
                             const SizedBox(height: 8),
                             Align(

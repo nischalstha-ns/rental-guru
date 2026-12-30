@@ -1,4 +1,6 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../app/router/route_names.dart';
 
 class VerificationIntroScreen extends StatelessWidget {
   const VerificationIntroScreen({super.key});
@@ -13,9 +15,12 @@ class VerificationIntroScreen extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.verified_user, size: 72, color: theme.colorScheme.primary),
+              Icon(Icons.verified_user,
+                  size: 72, color: theme.colorScheme.primary),
               const SizedBox(height: 24),
-              Text('Identity Verification', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+              Text('Identity Verification',
+                  style: theme.textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 16),
               Text(
                 'We need to verify your identity to ensure a safe rental marketplace. Your documents are stored securely and only reviewed by authorized personnel.',
@@ -24,12 +29,20 @@ class VerificationIntroScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               _infoRow(theme, Icons.shield, 'Your data is encrypted'),
-              _infoRow(theme, Icons.visibility_off, 'Only admins can review documents'),
-              _infoRow(theme, Icons.delete_outline, 'You can request deletion anytime'),
+              _infoRow(theme, Icons.visibility_off,
+                  'Only admins can review documents'),
+              _infoRow(theme, Icons.delete_outline,
+                  'You can request deletion anytime'),
               const Spacer(),
-              FilledButton(onPressed: () {}, child: const Text('Continue')),
+              FilledButton(
+                  onPressed: () => context.push(RouteName.documentTypeSelect),
+                  child: const Text('Continue')),
               const SizedBox(height: 12),
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Skip for now')),
+              TextButton(
+                  onPressed: () => context.canPop()
+                      ? context.pop()
+                      : context.go(RouteName.dashboard),
+                  child: const Text('Skip for now')),
             ],
           ),
         ),

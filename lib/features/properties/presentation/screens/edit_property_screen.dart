@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../properties/domain/providers/property_provider.dart';
 import '../../data/models/property_model.dart';
+import '../../../../core/utils/error_mapper.dart';
 
 class EditPropertyScreen extends ConsumerStatefulWidget {
   final PropertyModel property;
@@ -10,6 +11,7 @@ class EditPropertyScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<EditPropertyScreen> createState() => _EditPropertyScreenState();
 }
+
 class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _addressCtrl;
@@ -21,7 +23,8 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.property.title);
-    _addressCtrl = TextEditingController(text: widget.property.addressLine ?? '');
+    _addressCtrl =
+        TextEditingController(text: widget.property.addressLine ?? '');
   }
 
   @override
@@ -33,15 +36,29 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
-    setState(() { _loading = true; _errorMsg = null; });
+    setState(() {
+      _loading = true;
+      _errorMsg = null;
+    });
     final repository = ref.read(propertyRepositoryProvider);
     final updated = widget.property.copyWith(
       title: _nameCtrl.text.trim(),
       addressLine: _addressCtrl.text.trim(),
     );
     final result = await repository.update(widget.property.id, updated);
-    result.fold((l) => setState(() => _errorMsg = l.toString()), (_) => Navigator.pop(context));
-    setState(() => _loading = false);
+    if (!mounted) return;
+    result.fold(
+      (l) => setState(() {
+        _errorMsg = ErrorMapper.friendly(l);
+        _loading = false;
+      }),
+      (_) {
+        ref.invalidate(myPropertiesProvider);
+        ref.invalidate(propertyListProvider);
+        ref.invalidate(propertyDetailProvider(widget.property.id));
+        Navigator.pop(context);
+      },
+    );
   }
 
   @override
@@ -54,7 +71,10 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
           TextButton(
             onPressed: _loading ? null : _submit,
             child: _loading
-                ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                ? const SizedBox(
+                    height: 16,
+                    width: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
                 : const Text('Save'),
           ),
         ],
@@ -64,26 +84,34 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
           padding: const EdgeInsets.all(16),
           child: Form(
             key: _form,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (_errorMsg != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: theme.colorScheme.errorContainer, borderRadius: BorderRadius.circular(8)),
-                  child: Text(_errorMsg!),
-                ),
-              TextFormField(
-                controller: _nameCtrl,
-                decoration: const InputDecoration(labelText: 'Property Name', prefixIcon: Icon(Icons.home_outlined)),
-                validator: Validators.nonEmpty,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _addressCtrl,
-                decoration: const InputDecoration(labelText: 'Address', prefixIcon: Icon(Icons.location_on_outlined)),
-                validator: Validators.nonEmpty,
-              ),
-            ]),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_errorMsg != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                          color: theme.colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(8)),
+                      child: Text(_errorMsg!),
+                    ),
+                  TextFormField(
+                    controller: _nameCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Property Name',
+                        prefixIcon: Icon(Icons.home_outlined)),
+                    validator: Validators.nonEmpty,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _addressCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Address',
+                        prefixIcon: Icon(Icons.location_on_outlined)),
+                    validator: Validators.nonEmpty,
+                  ),
+                ]),
           ),
         ),
       ),

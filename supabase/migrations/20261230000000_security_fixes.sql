@@ -2,9 +2,10 @@
 -- SECURITY FIXES for an EXISTING Rental Guru database.
 -- Self-contained and rerunnable: drops/recreates policies and guard
 -- triggers, replaces the audit function, and applies the small schema
--- additions from the updated initial.sql. Fresh setups instead apply
--- initial.sql -> rls-policies.sql -> storage-policies.sql, whose logic
--- this file mirrors.
+-- additions from the updated initial.sql, plus the notifications table
+-- (final block). Fresh setups instead run the one-paste
+-- supabase/SETUP-ALL-IN-ONE.sql (initial.sql -> rls-policies.sql ->
+-- storage-policies.sql -> notifications), whose logic this file mirrors.
 --
 -- Before applying: review existing data for rows created under the old
 -- policies (self-approved properties/documents, paid payments recorded
@@ -794,3 +795,64 @@ END $$;
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- =====================================================
+-- NOTIFICATIONS TABLE + RLS
+-- (same block as PART 4 of supabase/SETUP-ALL-IN-ONE.sql, so existing
+--  projects get the table via this security-migration path)
+-- Owner can read own notifications and mark them read; only an admin
+-- (or the service_role / SQL editor, which bypass RLS) can insert.
+-- No DELETE policy: notifications cannot be deleted via the API.
+-- =====================================================
+
+CREATE TABLE IF NOT EXISTS public.notifications (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL CHECK (char_length(btrim(title)) > 0),
+    body TEXT NOT NULL DEFAULT '',
+    is_read BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created
+  ON public.notifications(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
+  ON public.notifications(user_id) WHERE is_read = false;
+
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+
+-- Owner updates may only flip is_read: RLS cannot reference OLD, so a
+-- guard trigger stops an owner rewriting title/body/recipient.
+CREATE OR REPLACE FUNCTION public.guard_notifications()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  IF public.is_privileged_actor() OR public.is_admin() THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.user_id IS DISTINCT FROM OLD.user_id
+     OR NEW.title IS DISTINCT FROM OLD.title
+     OR NEW.body IS DISTINCT FROM OLD.body
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'owners may only mark a notification read/unread'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS notifications_guard ON public.notifications;
+CREATE TRIGGER notifications_guard BEFORE UPDATE ON public.notifications
+  FOR EACH ROW EXECUTE FUNCTION public.guard_notifications();
+
+DROP POLICY IF EXISTS "notifications_select_own" ON public.notifications;
+DROP POLICY IF EXISTS "notifications_update_own" ON public.notifications;
+DROP POLICY IF EXISTS "notifications_insert_admin" ON public.notifications;
+CREATE POLICY "notifications_select_own" ON public.notifications
+  FOR SELECT TO authenticated
+  USING (user_id = auth.uid());
+CREATE POLICY "notifications_update_own" ON public.notifications
+  FOR UPDATE TO authenticated
+  USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+CREATE POLICY "notifications_insert_admin" ON public.notifications
+  FOR INSERT TO authenticated
+  WITH CHECK (public.is_admin());

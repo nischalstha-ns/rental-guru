@@ -1,0 +1,1149 @@
+-- =====================================================
+-- RENT GURU - SETUP ALL IN ONE (FRESH Supabase project)
+-- =====================================================
+-- One paste-and-run file combining, in dependency order:
+--   PART 1  supabase/migrations/initial.sql  (schema, indexes, audit)
+--   PART 2  supabase/rls-policies.sql        (role helpers, guards, RLS,
+--                                             profile-on-signup trigger)
+--   PART 3  supabase/storage-policies.sql    (buckets + storage RLS;
+--                                             needs the helpers from PART 2)
+--   PART 4  notifications table + RLS        (needs profiles from PART 1
+--                                             and is_admin() from PART 2)
+--
+-- OWNER STEPS - do these in order:
+--   1. Create (or unpause) a project at supabase.com and wait until it
+--      is ready.
+--   2. Open Dashboard -> SQL Editor -> New query, paste this ENTIRE
+--      file, and click Run ONCE. Do not run the parts separately.
+--   3. Authentication -> URL Configuration:
+--        Site URL:      https://rental-guru-weld.vercel.app
+--        Redirect URLs: add exactly
+--                       https://rental-guru-weld.vercel.app/#/reset-password
+--      (Password-reset emails only return to allow-listed URLs. If the
+--      app later moves to a custom domain, update both values.)
+--   4. Authentication -> Providers -> Email: make sure Email is enabled,
+--      then choose the email-confirmation setting:
+--        * "Confirm email" ON (recommended before real users): a new
+--          user must click the confirmation link in their inbox before
+--          they can sign in. Their profile row is still created by the
+--          signup trigger in PART 2.
+--        * "Confirm email" OFF (first testing only): registration signs
+--          the user in immediately, but anyone can register with an
+--          email address they do not own. Turn it back ON before
+--          inviting real users.
+--   5. Settings -> API: copy the Project URL and the publishable/anon
+--      key for the app build (see README.md). NEVER put the
+--      service_role key in the app or in the Vercel frontend.
+--   6. Register once in the app, then make yourself admin here in the
+--      SQL Editor (replace the email), and sign out/in again:
+--        update public.profiles set role = 'admin'
+--        where id = (select id from auth.users
+--                    where email = 'you@example.com');
+--
+-- IMPORTANT - EXISTING PROJECT / DO NOT RE-RUN:
+--   PART 1 creates enum types and tables and is NOT idempotent: a
+--   second run of this whole file will fail. If initial.sql (or this
+--   file) was already applied to the project - i.e. the tables already
+--   exist - STOP, do not run this file. Run the rerunnable security
+--   migration instead:
+--        supabase/migrations/20261230000000_security_fixes.sql
+--   It applies the same RLS/storage logic plus the notifications table
+--   from PART 4, without recreating the schema.
+--   PARTS 2-4 on their own are rerunnable (CREATE OR REPLACE
+--   functions, DROP POLICY/TRIGGER IF EXISTS before CREATE,
+--   CREATE TABLE/INDEX IF NOT EXISTS for notifications).
+-- =====================================================
+
+
+-- =====================================================
+-- PART 1: supabase/migrations/initial.sql (verbatim)
+-- =====================================================
+
+-- =====================================================
+-- RENT GURU - INITIAL SCHEMA MIGRATION
+-- =====================================================
+
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- ENUM TYPES
+CREATE TYPE user_role AS ENUM ('tenant', 'landlord', 'property_manager', 'admin');
+CREATE TYPE account_status AS ENUM ('active', 'suspended', 'pending_review');
+CREATE TYPE verification_status AS ENUM ('not_submitted', 'pending', 'approved', 'rejected');
+CREATE TYPE document_type AS ENUM ('national_id', 'citizenship_front', 'passport', 'landlord_identity', 'property_manager_identity');
+CREATE TYPE property_type AS ENUM ('apartment', 'house', 'condo', 'studio', 'townhouse', 'commercial');
+CREATE TYPE availability_status AS ENUM ('available', 'rented', 'maintenance', 'off_market');
+CREATE TYPE application_status AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'withdrawn');
+CREATE TYPE lease_status AS ENUM ('draft', 'active', 'expired', 'terminated', 'renewed');
+CREATE TYPE payment_status AS ENUM ('pending', 'paid', 'partial', 'overdue', 'refunded');
+CREATE TYPE payment_type AS ENUM ('rent', 'security_deposit', 'utility', 'late_fee', 'other');
+CREATE TYPE maintenance_priority AS ENUM ('low', 'medium', 'high', 'urgent');
+CREATE TYPE maintenance_status AS ENUM ('open', 'in_progress', 'completed', 'cancelled');
+CREATE TYPE audit_action AS ENUM ('INSERT', 'UPDATE', 'DELETE', 'SELECT', 'LOGIN', 'LOGOUT');
+CREATE TYPE audit_entity AS ENUM ('profile', 'property', 'application', 'lease', 'payment', 'maintenance_request', 'user_document');
+
+-- TABLES
+CREATE TABLE profiles (
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    full_name VARCHAR(255) NOT NULL DEFAULT '',
+    phone VARCHAR(20),
+    avatar_path TEXT,
+    role user_role NOT NULL DEFAULT 'tenant',
+    verification_status verification_status NOT NULL DEFAULT 'not_submitted',
+    account_status account_status NOT NULL DEFAULT 'active',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE properties (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    landlord_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    assigned_manager_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    property_type property_type,
+    address_line TEXT,
+    city VARCHAR(100),
+    district VARCHAR(100),
+    province VARCHAR(100),
+    latitude DECIMAL(10, 8),
+    longitude DECIMAL(11, 8),
+    monthly_rent NUMERIC(12, 2) NOT NULL CHECK (monthly_rent > 0),
+    security_deposit NUMERIC(12, 2) NOT NULL CHECK (security_deposit >= 0),
+    bedrooms INTEGER CHECK (bedrooms >= 0),
+    bathrooms INTEGER CHECK (bathrooms >= 0),
+    area_sq_ft NUMERIC(10, 2),
+    furnishing_status VARCHAR(50),
+    availability_status availability_status NOT NULL DEFAULT 'available',
+    verification_status verification_status NOT NULL DEFAULT 'pending',
+    rejection_reason TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE properties_images (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    property_id UUID NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+    file_path TEXT NOT NULL,
+    mime_type VARCHAR(100) NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_primary BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE user_documents (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    document_type document_type NOT NULL,
+    document_number VARCHAR(100),
+    file_path TEXT NOT NULL,
+    mime_type VARCHAR(100) NOT NULL,
+    file_size INTEGER NOT NULL DEFAULT 0,
+    verification_status verification_status NOT NULL DEFAULT 'pending',
+    rejection_reason TEXT,
+    reviewed_by UUID REFERENCES profiles(id),
+    reviewed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE rental_applications (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    property_id UUID NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+    tenant_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    message TEXT,
+    preferred_move_in_date DATE,
+    status application_status NOT NULL DEFAULT 'pending',
+    reviewed_by UUID REFERENCES profiles(id),
+    reviewed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(property_id, tenant_id)
+);
+
+CREATE TABLE leases (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    property_id UUID NOT NULL REFERENCES properties(id) ON DELETE RESTRICT,
+    tenant_id UUID NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT,
+    landlord_id UUID NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT,
+    manager_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
+    start_date DATE,
+    end_date DATE,
+    monthly_rent NUMERIC(12, 2) NOT NULL CHECK (monthly_rent > 0),
+    security_deposit NUMERIC(12, 2) NOT NULL CHECK (security_deposit >= 0),
+    status lease_status NOT NULL DEFAULT 'draft',
+    lease_document_path TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE payments (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    lease_id UUID NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
+    tenant_id UUID NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT,
+    amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+    payment_type payment_type NOT NULL DEFAULT 'rent',
+    due_date DATE NOT NULL,
+    paid_at TIMESTAMPTZ,
+    payment_status payment_status NOT NULL DEFAULT 'pending',
+    transaction_reference VARCHAR(255),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE maintenance_requests (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    property_id UUID NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+    tenant_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    assigned_manager_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT NOT NULL,
+    priority maintenance_priority NOT NULL DEFAULT 'medium',
+    status maintenance_status NOT NULL DEFAULT 'open',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE audit_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    performed_by UUID REFERENCES profiles(id) ON DELETE SET NULL,
+    action audit_action NOT NULL,
+    entity audit_entity NOT NULL,
+    entity_id UUID,
+    changes JSONB,
+    ip_address INET,
+    user_agent TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+
+-- INDEXES
+CREATE INDEX idx_properties_landlord ON properties(landlord_id);
+CREATE INDEX idx_properties_status ON properties(availability_status);
+CREATE INDEX idx_properties_verification ON properties(verification_status);
+CREATE INDEX idx_user_docs_user ON user_documents(user_id);
+CREATE INDEX idx_user_docs_doc_type ON user_documents(document_type);
+CREATE INDEX idx_user_docs_status ON user_documents(verification_status);
+CREATE INDEX idx_applications_property ON rental_applications(property_id);
+CREATE INDEX idx_applications_tenant ON rental_applications(tenant_id);
+CREATE INDEX idx_leases_property ON leases(property_id);
+CREATE INDEX idx_leases_tenant ON leases(tenant_id);
+CREATE INDEX idx_leases_landlord ON leases(landlord_id);
+CREATE INDEX idx_payments_lease ON payments(lease_id);
+CREATE INDEX idx_payments_tenant ON payments(tenant_id);
+CREATE INDEX idx_maintenance_property ON maintenance_requests(property_id);
+CREATE INDEX idx_maintenance_tenant ON maintenance_requests(tenant_id);
+CREATE INDEX idx_audit_logs_performed_by ON audit_logs(performed_by);
+CREATE INDEX idx_audit_logs_created ON audit_logs(created_at DESC);
+CREATE INDEX idx_properties_manager ON properties(assigned_manager_id);
+CREATE INDEX idx_leases_manager ON leases(manager_id);
+CREATE INDEX idx_payments_status ON payments(payment_status);
+CREATE INDEX idx_applications_status ON rental_applications(status);
+CREATE INDEX idx_maintenance_manager ON maintenance_requests(assigned_manager_id);
+CREATE INDEX idx_audit_logs_entity ON audit_logs(entity, entity_id);
+
+-- TRIGGER FUNCTION
+CREATE OR REPLACE FUNCTION handle_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = now();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER profiles_updated_at BEFORE UPDATE ON profiles FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
+CREATE TRIGGER properties_updated_at BEFORE UPDATE ON properties FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
+CREATE TRIGGER user_documents_updated_at BEFORE UPDATE ON user_documents FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
+CREATE TRIGGER rental_applications_updated_at BEFORE UPDATE ON rental_applications FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
+CREATE TRIGGER leases_updated_at BEFORE UPDATE ON leases FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
+CREATE TRIGGER payments_updated_at BEFORE UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
+CREATE TRIGGER maintenance_requests_updated_at BEFORE UPDATE ON maintenance_requests FOR EACH ROW EXECUTE FUNCTION handle_updated_at();
+
+-- REALTIME
+ALTER PUBLICATION supabase_realtime ADD TABLE properties;
+ALTER PUBLICATION supabase_realtime ADD TABLE rental_applications;
+ALTER PUBLICATION supabase_realtime ADD TABLE maintenance_requests;
+
+-- AUDIT LOG TRIGGERS
+-- SECURITY DEFINER so the insert bypasses audit_logs RLS (authenticated users
+-- get no INSERT policy on audit_logs, so they cannot forge entries).
+-- performed_by is the authenticated actor (auth.uid()), never the row id;
+-- it is NULL for service-role/system actions or when the actor has no
+-- profile row (e.g. during profile deletion), avoiding FK failures.
+-- Table names are mapped explicitly: TG_TABLE_NAME values such as
+-- 'rental_applications' are not valid audit_entity labels.
+CREATE OR REPLACE FUNCTION log_audit_event()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_entity public.audit_entity;
+    v_actor UUID := auth.uid();
+    v_changes JSONB;
+BEGIN
+    v_entity := CASE TG_TABLE_NAME
+        WHEN 'profiles' THEN 'profile'
+        WHEN 'properties' THEN 'property'
+        WHEN 'rental_applications' THEN 'application'
+        WHEN 'leases' THEN 'lease'
+        WHEN 'payments' THEN 'payment'
+        WHEN 'maintenance_requests' THEN 'maintenance_request'
+        WHEN 'user_documents' THEN 'user_document'
+        ELSE NULL
+    END;
+    IF v_entity IS NULL THEN
+        RETURN COALESCE(NEW, OLD);
+    END IF;
+
+    IF v_actor IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = v_actor) THEN
+        v_actor := NULL;
+    END IF;
+
+    -- Redact the most sensitive fields from the audit copy.
+    IF TG_OP = 'DELETE' THEN
+        v_changes := to_jsonb(OLD) - 'document_number';
+        INSERT INTO public.audit_logs (performed_by, action, entity, entity_id, changes)
+        VALUES (v_actor, 'DELETE', v_entity, OLD.id, v_changes);
+        RETURN OLD;
+    ELSIF TG_OP = 'UPDATE' THEN
+        v_changes := jsonb_build_object(
+            'old', to_jsonb(OLD) - 'document_number',
+            'new', to_jsonb(NEW) - 'document_number'
+        );
+        INSERT INTO public.audit_logs (performed_by, action, entity, entity_id, changes)
+        VALUES (v_actor, 'UPDATE', v_entity, NEW.id, v_changes);
+        RETURN NEW;
+    ELSE
+        v_changes := to_jsonb(NEW) - 'document_number';
+        INSERT INTO public.audit_logs (performed_by, action, entity, entity_id, changes)
+        VALUES (v_actor, 'INSERT', v_entity, NEW.id, v_changes);
+        RETURN NEW;
+    END IF;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION log_audit_event() FROM PUBLIC;
+
+CREATE TRIGGER profiles_audit AFTER INSERT OR UPDATE OR DELETE ON profiles FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER properties_audit AFTER INSERT OR UPDATE OR DELETE ON properties FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER user_documents_audit AFTER INSERT OR UPDATE OR DELETE ON user_documents FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER applications_audit AFTER INSERT OR UPDATE OR DELETE ON rental_applications FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER leases_audit AFTER INSERT OR UPDATE OR DELETE ON leases FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER payments_audit AFTER INSERT OR UPDATE OR DELETE ON payments FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+CREATE TRIGGER maintenance_audit AFTER INSERT OR UPDATE OR DELETE ON maintenance_requests FOR EACH ROW EXECUTE FUNCTION log_audit_event();
+
+-- Apply order for a fresh setup:
+--   1. migrations/initial.sql   (this file: schema + audit)
+--   2. rls-policies.sql         (role helpers, guard triggers, table RLS)
+--   3. storage-policies.sql     (buckets + storage RLS; needs helpers from 2)
+-- Existing databases: apply migrations/20261230000000_security_fixes.sql instead.
+
+-- =====================================================
+-- PART 2: supabase/rls-policies.sql (verbatim)
+-- =====================================================
+
+-- =====================================================
+-- RLS POLICIES + GUARD TRIGGERS (fresh setup step 2 of 3)
+-- Apply after migrations/initial.sql, before storage-policies.sql.
+-- Existing databases: use migrations/20261230000000_security_fixes.sql,
+-- which contains this same logic plus the audit/schema fixes.
+--
+-- Key fixes vs. the original file:
+--  * App role comes from public.profiles via SECURITY DEFINER helpers.
+--    auth.jwt() ->> 'role' is the Postgres role ('authenticated'), never
+--    the app role, so every original admin check was dead code.
+--  * Profiles are no longer world-readable: own / admin / related party
+--    (lease, application, or landlord<->assigned-manager) only. RLS is
+--    row-level, so exposing a landlord row to all browsers would also
+--    expose phone; public listings must not join profiles directly.
+--  * WITH CHECK on every UPDATE policy (originals had none, so a row
+--    could be moved to another owner).
+--  * Protected columns (role, verification, status fields, parties,
+--    amounts) are enforced by BEFORE triggers, because RLS policies
+--    cannot reference OLD. Triggers are defence-in-depth behind the
+--    policies, so a future policy edit cannot reopen escalation.
+--  * First admin must be created with the service_role key or the SQL
+--    editor (postgres role); no authenticated user can self-promote.
+-- =====================================================
+
+-- -----------------------------------------------------
+-- Role helpers (SECURITY DEFINER: read profiles without
+-- triggering profiles RLS -> no policy recursion)
+-- -----------------------------------------------------
+CREATE OR REPLACE FUNCTION public.current_user_role()
+RETURNS public.user_role
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$ SELECT role FROM public.profiles WHERE id = auth.uid() $$;
+
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$ SELECT COALESCE((SELECT role = 'admin' FROM public.profiles WHERE id = auth.uid()), false) $$;
+
+CREATE OR REPLACE FUNCTION public.profile_has_role(p_profile_id UUID, p_role public.user_role)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$ SELECT EXISTS (SELECT 1 FROM public.profiles WHERE id = p_profile_id AND role = p_role) $$;
+
+-- Own profile, admin, or a counterparty the viewer already deals with:
+-- lease tenant<->landlord/manager, application tenant<->property
+-- landlord/manager, property landlord<->assigned manager.
+CREATE OR REPLACE FUNCTION public.can_view_profile(p_target UUID)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT auth.uid() IS NOT NULL AND (
+    p_target = auth.uid()
+    OR public.is_admin()
+    OR EXISTS (SELECT 1 FROM public.leases l
+               WHERE (l.tenant_id = p_target AND (l.landlord_id = auth.uid() OR l.manager_id = auth.uid()))
+                  OR (l.tenant_id = auth.uid() AND (l.landlord_id = p_target OR l.manager_id = p_target)))
+    OR EXISTS (SELECT 1 FROM public.rental_applications a
+               JOIN public.properties p ON p.id = a.property_id
+               WHERE (a.tenant_id = p_target AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid()))
+                  OR (a.tenant_id = auth.uid() AND (p.landlord_id = p_target OR p.assigned_manager_id = p_target)))
+    OR EXISTS (SELECT 1 FROM public.properties p
+               WHERE (p.landlord_id = p_target AND p.assigned_manager_id = auth.uid())
+                  OR (p.landlord_id = auth.uid() AND p.assigned_manager_id = p_target))
+  )
+$$;
+
+-- Invoker (NOT security definer) so current_user reflects the caller:
+-- service_role API calls and direct postgres/SQL-editor sessions may
+-- perform privileged changes (create first admin, correct parties).
+CREATE OR REPLACE FUNCTION public.is_privileged_actor()
+RETURNS boolean
+LANGUAGE sql STABLE
+SET search_path = public, pg_temp
+AS $$ SELECT COALESCE(auth.role() = 'service_role', false)
+          OR current_user IN ('postgres', 'supabase_admin', 'service_role') $$;
+
+REVOKE EXECUTE ON FUNCTION public.current_user_role() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.is_admin() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.profile_has_role(UUID, public.user_role) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.can_view_profile(UUID) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.is_privileged_actor() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.current_user_role() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.profile_has_role(UUID, public.user_role) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.can_view_profile(UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_privileged_actor() TO authenticated, service_role;
+
+ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE properties ENABLE ROW LEVEL SECURITY;
+ALTER TABLE properties_images ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE rental_applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE leases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE maintenance_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+
+-- -----------------------------------------------------
+-- Guard triggers (protected columns / state transitions)
+-- -----------------------------------------------------
+CREATE OR REPLACE FUNCTION public.guard_profiles()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  IF public.is_privileged_actor() OR public.is_admin() THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.id <> auth.uid() OR NEW.role = 'admin'
+       OR NEW.verification_status <> 'not_submitted'
+       OR NEW.account_status <> 'active' THEN
+      RAISE EXCEPTION 'profile creation may not set privileged fields' USING ERRCODE = '42501';
+    END IF;
+  ELSE
+    IF OLD.id <> auth.uid()
+       OR NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.role IS DISTINCT FROM OLD.role
+       OR NEW.verification_status IS DISTINCT FROM OLD.verification_status
+       OR NEW.account_status IS DISTINCT FROM OLD.account_status
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+      RAISE EXCEPTION 'role/verification/account status are admin-managed' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.guard_properties()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  IF NEW.assigned_manager_id IS NOT NULL
+     AND NOT public.profile_has_role(NEW.assigned_manager_id, 'property_manager') THEN
+    RAISE EXCEPTION 'assigned manager must have property_manager role' USING ERRCODE = '42501';
+  END IF;
+  IF public.is_privileged_actor() OR public.is_admin() THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    -- Landlord cannot self-approve verification.
+    IF NEW.landlord_id <> auth.uid()
+       OR NEW.verification_status <> 'pending'
+       OR NEW.rejection_reason IS NOT NULL THEN
+      RAISE EXCEPTION 'new properties start pending verification' USING ERRCODE = '42501';
+    END IF;
+  ELSE
+    IF NEW.landlord_id IS DISTINCT FROM OLD.landlord_id
+       OR NEW.verification_status IS DISTINCT FROM OLD.verification_status
+       OR NEW.rejection_reason IS DISTINCT FROM OLD.rejection_reason
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+      RAISE EXCEPTION 'property verification is admin-managed' USING ERRCODE = '42501';
+    END IF;
+    -- Assigned manager: listing upkeep only, no money/assignment changes.
+    IF auth.uid() = OLD.assigned_manager_id AND auth.uid() <> OLD.landlord_id THEN
+      IF NEW.assigned_manager_id IS DISTINCT FROM OLD.assigned_manager_id
+         OR NEW.monthly_rent IS DISTINCT FROM OLD.monthly_rent
+         OR NEW.security_deposit IS DISTINCT FROM OLD.security_deposit THEN
+        RAISE EXCEPTION 'managers may not change rent, deposit or assignment' USING ERRCODE = '42501';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.guard_user_documents()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  IF public.is_privileged_actor() THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF NOT public.is_admin() AND (NEW.user_id <> auth.uid()
+       OR NEW.verification_status <> 'pending'
+       OR NEW.rejection_reason IS NOT NULL
+       OR NEW.reviewed_by IS NOT NULL OR NEW.reviewed_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'documents start pending review' USING ERRCODE = '42501';
+    END IF;
+  ELSE
+    IF NOT public.is_admin() THEN
+      RAISE EXCEPTION 'document review is admin-only' USING ERRCODE = '42501';
+    END IF;
+    IF NEW.user_id IS DISTINCT FROM OLD.user_id THEN
+      RAISE EXCEPTION 'document owner is immutable' USING ERRCODE = '42501';
+    END IF;
+    IF NEW.verification_status IS DISTINCT FROM OLD.verification_status THEN
+      NEW.reviewed_by := auth.uid();
+      NEW.reviewed_at := now();
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.guard_rental_applications()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE v_is_property_party boolean;
+BEGIN
+  IF public.is_privileged_actor() OR public.is_admin() THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.tenant_id <> auth.uid() OR NEW.status <> 'pending'
+       OR NEW.reviewed_by IS NOT NULL OR NEW.reviewed_at IS NOT NULL THEN
+      RAISE EXCEPTION 'applications start pending' USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF NEW.property_id IS DISTINCT FROM OLD.property_id
+     OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'application parties are immutable' USING ERRCODE = '42501';
+  END IF;
+  IF auth.uid() = OLD.tenant_id THEN
+    -- Tenant may edit while open, or withdraw; never self-approve.
+    IF NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
+       OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at
+       OR NOT (NEW.status = OLD.status
+               OR (OLD.status IN ('pending', 'under_review') AND NEW.status = 'withdrawn')) THEN
+      RAISE EXCEPTION 'tenants may only edit or withdraw an open application' USING ERRCODE = '42501';
+    END IF;
+  ELSE
+    SELECT EXISTS (SELECT 1 FROM public.properties p
+                   WHERE p.id = OLD.property_id
+                     AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid()))
+      INTO v_is_property_party;
+    IF NOT v_is_property_party THEN
+      RAISE EXCEPTION 'only the property landlord/manager may review' USING ERRCODE = '42501';
+    END IF;
+    IF NEW.message IS DISTINCT FROM OLD.message
+       OR NEW.preferred_move_in_date IS DISTINCT FROM OLD.preferred_move_in_date
+       OR NOT (NEW.status = OLD.status
+               OR (OLD.status = 'pending' AND NEW.status IN ('under_review', 'approved', 'rejected'))
+               OR (OLD.status = 'under_review' AND NEW.status IN ('approved', 'rejected'))) THEN
+      RAISE EXCEPTION 'invalid application review transition' USING ERRCODE = '42501';
+    END IF;
+    IF NEW.status IS DISTINCT FROM OLD.status THEN
+      NEW.reviewed_by := auth.uid();
+      NEW.reviewed_at := now();
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.guard_leases()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  IF NEW.manager_id IS NOT NULL
+     AND NOT public.profile_has_role(NEW.manager_id, 'property_manager') THEN
+    RAISE EXCEPTION 'lease manager must have property_manager role' USING ERRCODE = '42501';
+  END IF;
+  IF public.is_privileged_actor() OR public.is_admin() THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    -- Landlord may only lease out a property they own.
+    IF NEW.landlord_id <> auth.uid()
+       OR NOT EXISTS (SELECT 1 FROM public.properties p
+                      WHERE p.id = NEW.property_id AND p.landlord_id = auth.uid()) THEN
+      RAISE EXCEPTION 'leases may only be created by the property landlord' USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF NEW.property_id IS DISTINCT FROM OLD.property_id
+     OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+     OR NEW.landlord_id IS DISTINCT FROM OLD.landlord_id
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'lease parties are immutable' USING ERRCODE = '42501';
+  END IF;
+  -- Assigned manager: dates/document only, no money/status/assignment.
+  IF auth.uid() = OLD.manager_id AND auth.uid() <> OLD.landlord_id THEN
+    IF NEW.manager_id IS DISTINCT FROM OLD.manager_id
+       OR NEW.monthly_rent IS DISTINCT FROM OLD.monthly_rent
+       OR NEW.security_deposit IS DISTINCT FROM OLD.security_deposit
+       OR NEW.status IS DISTINCT FROM OLD.status THEN
+      RAISE EXCEPTION 'managers may not change lease money, status or assignment' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.guard_payments()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE v_landlord UUID;
+BEGIN
+  IF public.is_privileged_actor() OR public.is_admin() THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    -- Tenant records a payment as pending verification only; the lease
+    -- must be theirs. There is no invoice/schedule table, so the exact
+    -- amount cannot be matched here -- landlord confirmation is the
+    -- control, which is why tenant rows can never start paid/refunded.
+    IF NEW.tenant_id <> auth.uid()
+       OR NEW.payment_status <> 'pending'
+       OR NEW.paid_at IS NOT NULL
+       OR NOT EXISTS (SELECT 1 FROM public.leases l
+                      WHERE l.id = NEW.lease_id AND l.tenant_id = auth.uid()
+                        AND l.status <> 'terminated') THEN
+      RAISE EXCEPTION 'tenant payments start pending on their own lease' USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF NEW.lease_id IS DISTINCT FROM OLD.lease_id
+     OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+     OR NEW.amount IS DISTINCT FROM OLD.amount
+     OR NEW.payment_type IS DISTINCT FROM OLD.payment_type
+     OR NEW.due_date IS DISTINCT FROM OLD.due_date
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'payment amount/lease/tenant are immutable' USING ERRCODE = '42501';
+  END IF;
+  SELECT l.landlord_id INTO v_landlord FROM public.leases l WHERE l.id = OLD.lease_id;
+  IF auth.uid() = OLD.tenant_id THEN
+    -- Tenant may only fix the transaction reference while pending.
+    IF OLD.payment_status <> 'pending'
+       OR NEW.payment_status IS DISTINCT FROM OLD.payment_status
+       OR NEW.paid_at IS DISTINCT FROM OLD.paid_at THEN
+      RAISE EXCEPTION 'tenants may not change payment status' USING ERRCODE = '42501';
+    END IF;
+  ELSIF auth.uid() = v_landlord THEN
+    IF NOT (NEW.payment_status = OLD.payment_status
+            OR (OLD.payment_status = 'pending'  AND NEW.payment_status IN ('paid', 'partial', 'overdue'))
+            OR (OLD.payment_status = 'partial'  AND NEW.payment_status IN ('paid', 'overdue', 'refunded'))
+            OR (OLD.payment_status = 'overdue'  AND NEW.payment_status IN ('paid', 'partial'))
+            OR (OLD.payment_status = 'paid'     AND NEW.payment_status = 'refunded')) THEN
+      RAISE EXCEPTION 'invalid payment status transition' USING ERRCODE = '42501';
+    END IF;
+    IF NEW.payment_status IN ('paid', 'partial') AND NEW.paid_at IS NULL THEN
+      NEW.paid_at := now();
+    ELSIF NEW.payment_status IN ('pending', 'overdue') THEN
+      NEW.paid_at := NULL;
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'only the lease landlord may confirm payments' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.guard_maintenance_requests()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  IF NEW.assigned_manager_id IS NOT NULL
+     AND NOT public.profile_has_role(NEW.assigned_manager_id, 'property_manager') THEN
+    RAISE EXCEPTION 'assigned manager must have property_manager role' USING ERRCODE = '42501';
+  END IF;
+  IF public.is_privileged_actor() OR public.is_admin() THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.tenant_id <> auth.uid() OR NEW.status <> 'open'
+       OR NEW.assigned_manager_id IS NOT NULL THEN
+      RAISE EXCEPTION 'requests start open and unassigned' USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF NEW.property_id IS DISTINCT FROM OLD.property_id
+     OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'request parties are immutable' USING ERRCODE = '42501';
+  END IF;
+  IF auth.uid() = OLD.tenant_id THEN
+    IF NEW.status IS DISTINCT FROM OLD.status
+       OR NEW.assigned_manager_id IS DISTINCT FROM OLD.assigned_manager_id THEN
+      RAISE EXCEPTION 'tenants may not change request status/assignment' USING ERRCODE = '42501';
+    END IF;
+  ELSE
+    -- Landlord/manager: status and assignment only, not tenant's text.
+    IF NEW.title IS DISTINCT FROM OLD.title
+       OR NEW.description IS DISTINCT FROM OLD.description
+       OR NEW.priority IS DISTINCT FROM OLD.priority THEN
+      RAISE EXCEPTION 'landlord/manager may not edit request content' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS profiles_guard ON profiles;
+CREATE TRIGGER profiles_guard BEFORE INSERT OR UPDATE ON profiles
+  FOR EACH ROW EXECUTE FUNCTION public.guard_profiles();
+DROP TRIGGER IF EXISTS properties_guard ON properties;
+CREATE TRIGGER properties_guard BEFORE INSERT OR UPDATE ON properties
+  FOR EACH ROW EXECUTE FUNCTION public.guard_properties();
+DROP TRIGGER IF EXISTS user_documents_guard ON user_documents;
+CREATE TRIGGER user_documents_guard BEFORE INSERT OR UPDATE ON user_documents
+  FOR EACH ROW EXECUTE FUNCTION public.guard_user_documents();
+DROP TRIGGER IF EXISTS rental_applications_guard ON rental_applications;
+CREATE TRIGGER rental_applications_guard BEFORE INSERT OR UPDATE ON rental_applications
+  FOR EACH ROW EXECUTE FUNCTION public.guard_rental_applications();
+DROP TRIGGER IF EXISTS leases_guard ON leases;
+CREATE TRIGGER leases_guard BEFORE INSERT OR UPDATE ON leases
+  FOR EACH ROW EXECUTE FUNCTION public.guard_leases();
+DROP TRIGGER IF EXISTS payments_guard ON payments;
+CREATE TRIGGER payments_guard BEFORE INSERT OR UPDATE ON payments
+  FOR EACH ROW EXECUTE FUNCTION public.guard_payments();
+DROP TRIGGER IF EXISTS maintenance_requests_guard ON maintenance_requests;
+CREATE TRIGGER maintenance_requests_guard BEFORE INSERT OR UPDATE ON maintenance_requests
+  FOR EACH ROW EXECUTE FUNCTION public.guard_maintenance_requests();
+
+-- -----------------------------------------------------
+-- Policies (drop original + current names first: rerunnable)
+-- -----------------------------------------------------
+DROP POLICY IF EXISTS "Users can view all profiles" ON profiles;
+DROP POLICY IF EXISTS "Users can update own profile" ON profiles;
+DROP POLICY IF EXISTS "Admin can update any profile" ON profiles;
+DROP POLICY IF EXISTS "profiles_select_related" ON profiles;
+DROP POLICY IF EXISTS "profiles_insert_own_non_admin" ON profiles;
+DROP POLICY IF EXISTS "profiles_update_own" ON profiles;
+DROP POLICY IF EXISTS "profiles_admin_all" ON profiles;
+CREATE POLICY "profiles_select_related" ON profiles FOR SELECT TO authenticated
+  USING (public.can_view_profile(id));
+CREATE POLICY "profiles_insert_own_non_admin" ON profiles FOR INSERT TO authenticated
+  WITH CHECK (id = auth.uid() AND role <> 'admin'
+              AND verification_status = 'not_submitted' AND account_status = 'active');
+CREATE POLICY "profiles_update_own" ON profiles FOR UPDATE TO authenticated
+  USING (id = auth.uid()) WITH CHECK (id = auth.uid());
+CREATE POLICY "profiles_admin_all" ON profiles FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Anyone can view available properties" ON properties;
+DROP POLICY IF EXISTS "Landlords can insert own properties" ON properties;
+DROP POLICY IF EXISTS "Landlords can update own properties" ON properties;
+DROP POLICY IF EXISTS "Landlords can delete own properties" ON properties;
+DROP POLICY IF EXISTS "Managers can update managed properties" ON properties;
+DROP POLICY IF EXISTS "Admins can manage all properties" ON properties;
+DROP POLICY IF EXISTS "properties_select" ON properties;
+DROP POLICY IF EXISTS "properties_insert_landlord" ON properties;
+DROP POLICY IF EXISTS "properties_update_landlord" ON properties;
+DROP POLICY IF EXISTS "properties_update_manager" ON properties;
+DROP POLICY IF EXISTS "properties_delete_landlord" ON properties;
+DROP POLICY IF EXISTS "properties_admin_all" ON properties;
+CREATE POLICY "properties_select" ON properties FOR SELECT TO authenticated
+  USING (verification_status = 'approved' OR landlord_id = auth.uid()
+         OR assigned_manager_id = auth.uid() OR public.is_admin());
+CREATE POLICY "properties_insert_landlord" ON properties FOR INSERT TO authenticated
+  WITH CHECK (landlord_id = auth.uid() AND public.current_user_role() = 'landlord'
+              AND verification_status = 'pending' AND rejection_reason IS NULL
+              AND (assigned_manager_id IS NULL
+                   OR public.profile_has_role(assigned_manager_id, 'property_manager')));
+CREATE POLICY "properties_update_landlord" ON properties FOR UPDATE TO authenticated
+  USING (landlord_id = auth.uid()) WITH CHECK (landlord_id = auth.uid());
+CREATE POLICY "properties_update_manager" ON properties FOR UPDATE TO authenticated
+  USING (assigned_manager_id = auth.uid()) WITH CHECK (assigned_manager_id = auth.uid());
+CREATE POLICY "properties_delete_landlord" ON properties FOR DELETE TO authenticated
+  USING (landlord_id = auth.uid());
+CREATE POLICY "properties_admin_all" ON properties FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Anyone can view property images" ON properties_images;
+DROP POLICY IF EXISTS "Property owners can insert images" ON properties_images;
+DROP POLICY IF EXISTS "Property owners can delete images" ON properties_images;
+DROP POLICY IF EXISTS "properties_images_select" ON properties_images;
+DROP POLICY IF EXISTS "properties_images_insert_party" ON properties_images;
+DROP POLICY IF EXISTS "properties_images_update_party" ON properties_images;
+DROP POLICY IF EXISTS "properties_images_delete_party" ON properties_images;
+DROP POLICY IF EXISTS "properties_images_admin_all" ON properties_images;
+CREATE POLICY "properties_images_select" ON properties_images FOR SELECT TO authenticated
+  USING (EXISTS (SELECT 1 FROM properties p WHERE p.id = properties_images.property_id
+                 AND (p.verification_status = 'approved' OR p.landlord_id = auth.uid()
+                      OR p.assigned_manager_id = auth.uid()))
+         OR public.is_admin());
+CREATE POLICY "properties_images_insert_party" ON properties_images FOR INSERT TO authenticated
+  WITH CHECK (EXISTS (SELECT 1 FROM properties p WHERE p.id = properties_images.property_id
+                      AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid())));
+CREATE POLICY "properties_images_update_party" ON properties_images FOR UPDATE TO authenticated
+  USING (EXISTS (SELECT 1 FROM properties p WHERE p.id = properties_images.property_id
+                 AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid())))
+  WITH CHECK (EXISTS (SELECT 1 FROM properties p WHERE p.id = properties_images.property_id
+                      AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid())));
+CREATE POLICY "properties_images_delete_party" ON properties_images FOR DELETE TO authenticated
+  USING (EXISTS (SELECT 1 FROM properties p WHERE p.id = properties_images.property_id
+                 AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid())));
+CREATE POLICY "properties_images_admin_all" ON properties_images FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Users can view own documents" ON user_documents;
+DROP POLICY IF EXISTS "Users can insert own documents" ON user_documents;
+DROP POLICY IF EXISTS "Admins can update verification status" ON user_documents;
+DROP POLICY IF EXISTS "user_documents_select_own" ON user_documents;
+DROP POLICY IF EXISTS "user_documents_insert_own_pending" ON user_documents;
+DROP POLICY IF EXISTS "user_documents_delete_own_pending" ON user_documents;
+DROP POLICY IF EXISTS "user_documents_admin_all" ON user_documents;
+CREATE POLICY "user_documents_select_own" ON user_documents FOR SELECT TO authenticated
+  USING (user_id = auth.uid());
+CREATE POLICY "user_documents_insert_own_pending" ON user_documents FOR INSERT TO authenticated
+  WITH CHECK (user_id = auth.uid() AND verification_status = 'pending'
+              AND rejection_reason IS NULL AND reviewed_by IS NULL AND reviewed_at IS NULL);
+CREATE POLICY "user_documents_delete_own_pending" ON user_documents FOR DELETE TO authenticated
+  USING (user_id = auth.uid() AND verification_status = 'pending');
+CREATE POLICY "user_documents_admin_all" ON user_documents FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Tenants can view own applications" ON rental_applications;
+DROP POLICY IF EXISTS "Tenants can insert applications" ON rental_applications;
+DROP POLICY IF EXISTS "Landlords can update their property applications" ON rental_applications;
+DROP POLICY IF EXISTS "applications_select_parties" ON rental_applications;
+DROP POLICY IF EXISTS "applications_insert_tenant_pending" ON rental_applications;
+DROP POLICY IF EXISTS "applications_update_tenant" ON rental_applications;
+DROP POLICY IF EXISTS "applications_update_property_party" ON rental_applications;
+DROP POLICY IF EXISTS "applications_delete_tenant_open" ON rental_applications;
+DROP POLICY IF EXISTS "applications_admin_all" ON rental_applications;
+CREATE POLICY "applications_select_parties" ON rental_applications FOR SELECT TO authenticated
+  USING (tenant_id = auth.uid()
+         OR EXISTS (SELECT 1 FROM properties p WHERE p.id = rental_applications.property_id
+                    AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid())));
+CREATE POLICY "applications_insert_tenant_pending" ON rental_applications FOR INSERT TO authenticated
+  WITH CHECK (tenant_id = auth.uid() AND public.current_user_role() = 'tenant'
+              AND status = 'pending' AND reviewed_by IS NULL AND reviewed_at IS NULL
+              AND EXISTS (SELECT 1 FROM properties p WHERE p.id = rental_applications.property_id
+                          AND p.verification_status = 'approved'));
+CREATE POLICY "applications_update_tenant" ON rental_applications FOR UPDATE TO authenticated
+  USING (tenant_id = auth.uid()) WITH CHECK (tenant_id = auth.uid());
+CREATE POLICY "applications_update_property_party" ON rental_applications FOR UPDATE TO authenticated
+  USING (EXISTS (SELECT 1 FROM properties p WHERE p.id = rental_applications.property_id
+                 AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid())))
+  WITH CHECK (EXISTS (SELECT 1 FROM properties p WHERE p.id = rental_applications.property_id
+                      AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid())));
+CREATE POLICY "applications_delete_tenant_open" ON rental_applications FOR DELETE TO authenticated
+  USING (tenant_id = auth.uid() AND status IN ('pending', 'withdrawn'));
+CREATE POLICY "applications_admin_all" ON rental_applications FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Leases: original manager clause COALESCE(manager_id, auth.uid()) made
+-- every lease visible to everyone whenever manager_id was NULL.
+DROP POLICY IF EXISTS "Users can view relevant leases" ON leases;
+DROP POLICY IF EXISTS "Landlords can create leases" ON leases;
+DROP POLICY IF EXISTS "Landlords can update leases" ON leases;
+DROP POLICY IF EXISTS "leases_select_parties" ON leases;
+DROP POLICY IF EXISTS "leases_insert_landlord" ON leases;
+DROP POLICY IF EXISTS "leases_update_landlord" ON leases;
+DROP POLICY IF EXISTS "leases_update_manager" ON leases;
+DROP POLICY IF EXISTS "leases_delete_landlord_draft" ON leases;
+DROP POLICY IF EXISTS "leases_admin_all" ON leases;
+CREATE POLICY "leases_select_parties" ON leases FOR SELECT TO authenticated
+  USING (tenant_id = auth.uid() OR landlord_id = auth.uid() OR manager_id = auth.uid());
+CREATE POLICY "leases_insert_landlord" ON leases FOR INSERT TO authenticated
+  WITH CHECK (landlord_id = auth.uid()
+              AND EXISTS (SELECT 1 FROM properties p WHERE p.id = leases.property_id
+                          AND p.landlord_id = auth.uid())
+              AND (manager_id IS NULL OR public.profile_has_role(manager_id, 'property_manager')));
+CREATE POLICY "leases_update_landlord" ON leases FOR UPDATE TO authenticated
+  USING (landlord_id = auth.uid()) WITH CHECK (landlord_id = auth.uid());
+CREATE POLICY "leases_update_manager" ON leases FOR UPDATE TO authenticated
+  USING (manager_id = auth.uid()) WITH CHECK (manager_id = auth.uid());
+CREATE POLICY "leases_delete_landlord_draft" ON leases FOR DELETE TO authenticated
+  USING (landlord_id = auth.uid() AND status = 'draft');
+CREATE POLICY "leases_admin_all" ON leases FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Users can view their payments" ON payments;
+DROP POLICY IF EXISTS "Tenants can insert payments" ON payments;
+DROP POLICY IF EXISTS "payments_select_parties" ON payments;
+DROP POLICY IF EXISTS "payments_insert_tenant_pending" ON payments;
+DROP POLICY IF EXISTS "payments_update_tenant_pending" ON payments;
+DROP POLICY IF EXISTS "payments_update_landlord" ON payments;
+DROP POLICY IF EXISTS "payments_delete_tenant_pending" ON payments;
+DROP POLICY IF EXISTS "payments_admin_all" ON payments;
+CREATE POLICY "payments_select_parties" ON payments FOR SELECT TO authenticated
+  USING (tenant_id = auth.uid()
+         OR EXISTS (SELECT 1 FROM leases l WHERE l.id = payments.lease_id
+                    AND (l.landlord_id = auth.uid() OR l.manager_id = auth.uid())));
+CREATE POLICY "payments_insert_tenant_pending" ON payments FOR INSERT TO authenticated
+  WITH CHECK (tenant_id = auth.uid() AND payment_status = 'pending' AND paid_at IS NULL
+              AND EXISTS (SELECT 1 FROM leases l WHERE l.id = payments.lease_id
+                          AND l.tenant_id = auth.uid() AND l.status <> 'terminated'));
+CREATE POLICY "payments_update_tenant_pending" ON payments FOR UPDATE TO authenticated
+  USING (tenant_id = auth.uid() AND payment_status = 'pending')
+  WITH CHECK (tenant_id = auth.uid());
+CREATE POLICY "payments_update_landlord" ON payments FOR UPDATE TO authenticated
+  USING (EXISTS (SELECT 1 FROM leases l WHERE l.id = payments.lease_id AND l.landlord_id = auth.uid()))
+  WITH CHECK (EXISTS (SELECT 1 FROM leases l WHERE l.id = payments.lease_id AND l.landlord_id = auth.uid()));
+CREATE POLICY "payments_delete_tenant_pending" ON payments FOR DELETE TO authenticated
+  USING (tenant_id = auth.uid() AND payment_status = 'pending');
+CREATE POLICY "payments_admin_all" ON payments FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Users can view relevant requests" ON maintenance_requests;
+DROP POLICY IF EXISTS "Tenants can create requests" ON maintenance_requests;
+DROP POLICY IF EXISTS "Owners/managers can update requests" ON maintenance_requests;
+DROP POLICY IF EXISTS "maintenance_select_parties" ON maintenance_requests;
+DROP POLICY IF EXISTS "maintenance_insert_tenant_open" ON maintenance_requests;
+DROP POLICY IF EXISTS "maintenance_update_tenant" ON maintenance_requests;
+DROP POLICY IF EXISTS "maintenance_update_party" ON maintenance_requests;
+DROP POLICY IF EXISTS "maintenance_delete_tenant_open" ON maintenance_requests;
+DROP POLICY IF EXISTS "maintenance_admin_all" ON maintenance_requests;
+CREATE POLICY "maintenance_select_parties" ON maintenance_requests FOR SELECT TO authenticated
+  USING (tenant_id = auth.uid() OR assigned_manager_id = auth.uid()
+         OR EXISTS (SELECT 1 FROM properties p WHERE p.id = maintenance_requests.property_id
+                    AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid())));
+CREATE POLICY "maintenance_insert_tenant_open" ON maintenance_requests FOR INSERT TO authenticated
+  WITH CHECK (tenant_id = auth.uid() AND status = 'open' AND assigned_manager_id IS NULL);
+CREATE POLICY "maintenance_update_tenant" ON maintenance_requests FOR UPDATE TO authenticated
+  USING (tenant_id = auth.uid()) WITH CHECK (tenant_id = auth.uid());
+CREATE POLICY "maintenance_update_party" ON maintenance_requests FOR UPDATE TO authenticated
+  USING (assigned_manager_id = auth.uid()
+         OR EXISTS (SELECT 1 FROM properties p WHERE p.id = maintenance_requests.property_id
+                    AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid())))
+  WITH CHECK (assigned_manager_id = auth.uid()
+              OR EXISTS (SELECT 1 FROM properties p WHERE p.id = maintenance_requests.property_id
+                         AND (p.landlord_id = auth.uid() OR p.assigned_manager_id = auth.uid())));
+CREATE POLICY "maintenance_delete_tenant_open" ON maintenance_requests FOR DELETE TO authenticated
+  USING (tenant_id = auth.uid() AND status = 'open');
+CREATE POLICY "maintenance_admin_all" ON maintenance_requests FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- Audit logs: admin read-only via API. Writes happen only through the
+-- SECURITY DEFINER audit trigger; no INSERT/UPDATE/DELETE policy exists,
+-- so entries cannot be forged or tampered with by authenticated users.
+DROP POLICY IF EXISTS "Admins can view audit logs" ON audit_logs;
+DROP POLICY IF EXISTS "audit_logs_select_admin" ON audit_logs;
+CREATE POLICY "audit_logs_select_admin" ON audit_logs FOR SELECT TO authenticated
+  USING (public.is_admin());
+
+-- Create profile on signup (works even when email confirmation defers session).
+-- Role comes from signup metadata but can never be admin.
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  INSERT INTO public.profiles (id, full_name, phone, role, verification_status, account_status)
+  VALUES (
+    NEW.id,
+    coalesce(NEW.raw_user_meta_data->>'full_name', ''),
+    NEW.raw_user_meta_data->>'phone',
+    CASE WHEN NEW.raw_user_meta_data->>'role' IN ('tenant','landlord','property_manager')
+         THEN (NEW.raw_user_meta_data->>'role')::public.user_role ELSE 'tenant'::public.user_role END,
+    'not_submitted', 'active')
+  ON CONFLICT (id) DO NOTHING;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- =====================================================
+-- PART 3: supabase/storage-policies.sql (verbatim)
+-- =====================================================
+
+-- =====================================================
+-- STORAGE BUCKETS & POLICIES (fresh setup step 3 of 3)
+-- Apply after rls-policies.sql: admin/role checks use the
+-- public.is_admin() / public.current_user_role() /
+-- public.can_view_profile() helpers defined there. Storage policies
+-- live on storage.objects but may call public-schema helpers.
+-- Original file checked auth.jwt() ->> 'role', which is the Postgres
+-- role ('authenticated'), so landlord/admin storage checks never matched.
+--
+-- Path convention (enforced): every object lives under a folder named
+-- by its owner's auth uid:  <uid>/<file>.  Property images are in a
+-- public bucket for listings, so reads are public; writes are limited
+-- to the owner's own folder and to landlord/manager/admin app roles.
+-- Note: because property-images is public, an unapproved property's
+-- image is readable by anyone who knows its URL; keep unapproved
+-- uploads out of this bucket or switch it private + signed URLs.
+-- =====================================================
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES
+  ('user-documents', 'user-documents', false, 10485760,
+   ARRAY['application/pdf', 'image/jpeg', 'image/png']),
+  ('property-images', 'property-images', true, 5242880,
+   ARRAY['image/jpeg', 'image/png', 'image/webp']),
+  ('user-avatars', 'user-avatars', false, 2097152,
+   ARRAY['image/jpeg', 'image/png', 'image/webp'])
+ON CONFLICT (id) DO UPDATE
+  SET public = EXCLUDED.public,
+      file_size_limit = EXCLUDED.file_size_limit,
+      allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+-- USER DOCUMENTS: own folder only; admin may read all.
+DROP POLICY IF EXISTS "Allow authenticated users to upload own documents" ON storage.objects;
+DROP POLICY IF EXISTS "Allow users to read their own documents" ON storage.objects;
+DROP POLICY IF EXISTS "Allow users to update their own documents" ON storage.objects;
+DROP POLICY IF EXISTS "Allow users to delete their own documents" ON storage.objects;
+DROP POLICY IF EXISTS "Allow admins to read all documents" ON storage.objects;
+DROP POLICY IF EXISTS "storage_user_documents_insert_own" ON storage.objects;
+DROP POLICY IF EXISTS "storage_user_documents_select_own_or_admin" ON storage.objects;
+DROP POLICY IF EXISTS "storage_user_documents_update_own" ON storage.objects;
+DROP POLICY IF EXISTS "storage_user_documents_delete_own" ON storage.objects;
+CREATE POLICY "storage_user_documents_insert_own" ON storage.objects FOR INSERT TO authenticated
+  WITH CHECK (bucket_id = 'user-documents' AND (storage.foldername(name))[1] = auth.uid()::text);
+CREATE POLICY "storage_user_documents_select_own_or_admin" ON storage.objects FOR SELECT TO authenticated
+  USING (bucket_id = 'user-documents'
+         AND ((storage.foldername(name))[1] = auth.uid()::text OR public.is_admin()));
+CREATE POLICY "storage_user_documents_update_own" ON storage.objects FOR UPDATE TO authenticated
+  USING (bucket_id = 'user-documents' AND (storage.foldername(name))[1] = auth.uid()::text)
+  WITH CHECK (bucket_id = 'user-documents' AND (storage.foldername(name))[1] = auth.uid()::text);
+CREATE POLICY "storage_user_documents_delete_own" ON storage.objects FOR DELETE TO authenticated
+  USING (bucket_id = 'user-documents' AND (storage.foldername(name))[1] = auth.uid()::text);
+
+-- PROPERTY IMAGES: public read; write only in own folder, only for
+-- landlord/property_manager app roles (admin may manage any folder).
+DROP POLICY IF EXISTS "Anyone can view property images" ON storage.objects;
+DROP POLICY IF EXISTS "Landlords can upload their property images" ON storage.objects;
+DROP POLICY IF EXISTS "Landlords can update their property images" ON storage.objects;
+DROP POLICY IF EXISTS "Landlords can delete their property images" ON storage.objects;
+DROP POLICY IF EXISTS "storage_property_images_select_public" ON storage.objects;
+DROP POLICY IF EXISTS "storage_property_images_insert_owner" ON storage.objects;
+DROP POLICY IF EXISTS "storage_property_images_update_owner" ON storage.objects;
+DROP POLICY IF EXISTS "storage_property_images_delete_owner" ON storage.objects;
+CREATE POLICY "storage_property_images_select_public" ON storage.objects FOR SELECT TO public
+  USING (bucket_id = 'property-images');
+CREATE POLICY "storage_property_images_insert_owner" ON storage.objects FOR INSERT TO authenticated
+  WITH CHECK (bucket_id = 'property-images'
+              AND ((storage.foldername(name))[1] = auth.uid()::text
+                   AND public.current_user_role() IN ('landlord', 'property_manager')
+                   OR public.is_admin()));
+CREATE POLICY "storage_property_images_update_owner" ON storage.objects FOR UPDATE TO authenticated
+  USING (bucket_id = 'property-images'
+         AND ((storage.foldername(name))[1] = auth.uid()::text
+              AND public.current_user_role() IN ('landlord', 'property_manager')
+              OR public.is_admin()))
+  WITH CHECK (bucket_id = 'property-images'
+              AND ((storage.foldername(name))[1] = auth.uid()::text
+                   AND public.current_user_role() IN ('landlord', 'property_manager')
+                   OR public.is_admin()));
+CREATE POLICY "storage_property_images_delete_owner" ON storage.objects FOR DELETE TO authenticated
+  USING (bucket_id = 'property-images'
+         AND ((storage.foldername(name))[1] = auth.uid()::text
+              AND public.current_user_role() IN ('landlord', 'property_manager')
+              OR public.is_admin()));
+
+-- USER AVATARS: own folder write; read own, admin, or a related party's
+-- avatar (same relation rules as profile visibility). The folder name
+-- is cast to UUID only after a format check so malformed paths cannot
+-- raise cast errors.
+DROP POLICY IF EXISTS "Allow users to upload avatars" ON storage.objects;
+DROP POLICY IF EXISTS "Allow users to read their own avatar" ON storage.objects;
+DROP POLICY IF EXISTS "Allow users to update their own avatar" ON storage.objects;
+DROP POLICY IF EXISTS "Allow users to delete their own avatar" ON storage.objects;
+DROP POLICY IF EXISTS "storage_user_avatars_insert_own" ON storage.objects;
+DROP POLICY IF EXISTS "storage_user_avatars_select_related" ON storage.objects;
+DROP POLICY IF EXISTS "storage_user_avatars_update_own" ON storage.objects;
+DROP POLICY IF EXISTS "storage_user_avatars_delete_own" ON storage.objects;
+CREATE POLICY "storage_user_avatars_insert_own" ON storage.objects FOR INSERT TO authenticated
+  WITH CHECK (bucket_id = 'user-avatars' AND (storage.foldername(name))[1] = auth.uid()::text);
+CREATE POLICY "storage_user_avatars_select_related" ON storage.objects FOR SELECT TO authenticated
+  USING (bucket_id = 'user-avatars'
+         AND ((storage.foldername(name))[1] = auth.uid()::text
+              OR ((storage.foldername(name))[1] ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                  AND public.can_view_profile((storage.foldername(name))[1]::uuid))));
+CREATE POLICY "storage_user_avatars_update_own" ON storage.objects FOR UPDATE TO authenticated
+  USING (bucket_id = 'user-avatars' AND (storage.foldername(name))[1] = auth.uid()::text)
+  WITH CHECK (bucket_id = 'user-avatars' AND (storage.foldername(name))[1] = auth.uid()::text);
+CREATE POLICY "storage_user_avatars_delete_own" ON storage.objects FOR DELETE TO authenticated
+  USING (bucket_id = 'user-avatars' AND (storage.foldername(name))[1] = auth.uid()::text);
+
+-- =====================================================
+-- PART 4 - NOTIFICATIONS TABLE + RLS
+-- (new in this file; also appended to
+--  migrations/20261230000000_security_fixes.sql so existing projects
+--  get it via the security-migration path)
+-- Owner can read own notifications and mark them read; only an admin
+-- (or the service_role / SQL editor, which bypass RLS) can insert.
+-- No DELETE policy: notifications cannot be deleted via the API.
+-- =====================================================
+
+CREATE TABLE IF NOT EXISTS public.notifications (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL CHECK (char_length(btrim(title)) > 0),
+    body TEXT NOT NULL DEFAULT '',
+    is_read BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created
+  ON public.notifications(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
+  ON public.notifications(user_id) WHERE is_read = false;
+
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+
+-- Owner updates may only flip is_read: RLS cannot reference OLD, so a
+-- guard trigger stops an owner rewriting title/body/recipient.
+CREATE OR REPLACE FUNCTION public.guard_notifications()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  IF public.is_privileged_actor() OR public.is_admin() THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.user_id IS DISTINCT FROM OLD.user_id
+     OR NEW.title IS DISTINCT FROM OLD.title
+     OR NEW.body IS DISTINCT FROM OLD.body
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'owners may only mark a notification read/unread'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS notifications_guard ON public.notifications;
+CREATE TRIGGER notifications_guard BEFORE UPDATE ON public.notifications
+  FOR EACH ROW EXECUTE FUNCTION public.guard_notifications();
+
+DROP POLICY IF EXISTS "notifications_select_own" ON public.notifications;
+DROP POLICY IF EXISTS "notifications_update_own" ON public.notifications;
+DROP POLICY IF EXISTS "notifications_insert_admin" ON public.notifications;
+CREATE POLICY "notifications_select_own" ON public.notifications
+  FOR SELECT TO authenticated
+  USING (user_id = auth.uid());
+CREATE POLICY "notifications_update_own" ON public.notifications
+  FOR UPDATE TO authenticated
+  USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+CREATE POLICY "notifications_insert_admin" ON public.notifications
+  FOR INSERT TO authenticated
+  WITH CHECK (public.is_admin());
