@@ -7,7 +7,8 @@ final myLeasesProvider = FutureProvider<List<LeaseModel>>((ref) async {
   final data = await SupabaseService.client
       .from('leases')
       .select()
-      .order('created_at', ascending: false);
+      .order('created_at', ascending: false)
+      .limit(200);
   return (data as List)
       .map((j) => LeaseModel.fromJson(Map<String, dynamic>.from(j as Map)))
       .toList();

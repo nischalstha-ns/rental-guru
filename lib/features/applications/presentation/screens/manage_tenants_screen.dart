@@ -180,24 +180,6 @@ Future<void> _copy(String label, String text) async {
   }
 }
 
-/// Best-effort notification row for the recipient. The message itself is
-/// already saved; a blocked/missing notifications insert (RLS, table not
-/// migrated yet) must never report the message as failed.
-Future<void> _notifyRecipient(String recipientId, String body) async {
-  try {
-    final preview = body.length <= 120 ? body : '${body.substring(0, 117)}…';
-    await SupabaseService.client.from('notifications').insert({
-      'user_id': recipientId,
-      'title': 'New message',
-      'body': preview,
-      'type': 'message',
-      'link_route': RouteName.messages,
-    });
-  } catch (_) {
-    // Intentionally ignored — see doc comment above.
-  }
-}
-
 /// Message dialog: inserts into `messages`
 /// (sender_id, recipient_id, body, is_read) and notifies the recipient.
 Future<void> showSendMessageDialog(
@@ -251,7 +233,6 @@ Future<void> showSendMessageDialog(
                         'body': body,
                         'is_read': false,
                       });
-                      await _notifyRecipient(recipientId, body);
                       AppToast.success('Message sent to $recipientName.',
                           title: 'Message sent');
                       if (dialogContext.mounted) {
@@ -826,7 +807,8 @@ class _InviteTenantFormScreenState
     // No 0/O/1/I so the code is easy to read out and type.
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     final random = Random.secure();
-    return List.generate(10, (_) => alphabet[random.nextInt(alphabet.length)])
+    // 16 chars x 5 bits = 80 bits: not brute-forceable via the RPC.
+    return List.generate(16, (_) => alphabet[random.nextInt(alphabet.length)])
         .join();
   }
 

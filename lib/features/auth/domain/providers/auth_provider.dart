@@ -302,7 +302,7 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Result<void, Failure>> signIn(String email, String password) async {
     try {
       await SupabaseService.auth
-          .signInWithPassword(password: password, email: email);
+          .signInWithPassword(password: password, email: email.trim());
       return const Result.success(null);
     } catch (e, st) {
       return Result.failure(ErrorMapper.mapError(e, st));
@@ -325,7 +325,7 @@ class AuthRepositoryImpl implements AuthRepository {
     try {
       final safeRole = _safeRole(role);
       final res = await SupabaseService.auth.signUp(
-        email: email,
+        email: email.trim(),
         password: password,
         emailRedirectTo: EnvironmentConfig.emailConfirmationRedirectUrl,
         data: {'full_name': fullName, 'phone': phone, 'role': safeRole},
@@ -341,14 +341,17 @@ class AuthRepositoryImpl implements AuthRepository {
         return const Result.success(SignUpOutcome.confirmationRequired);
       }
       try {
+        // Insert-only: never overwrite an existing profile (the signup
+        // trigger may already have created it, possibly with a status
+        // an admin set). ignoreDuplicates makes this a no-op then.
         await SupabaseService.client.from('profiles').upsert({
           'id': res.user!.id,
-          'full_name': fullName,
-          'phone': phone,
+          'full_name': fullName.trim(),
+          'phone': phone.trim(),
           'role': safeRole,
           'verification_status': 'not_submitted',
           'account_status': 'active',
-        });
+        }, onConflict: 'id', ignoreDuplicates: true);
       } catch (_) {
         // The auth account exists and the user is signed in; a profile
         // write failure (e.g. tables not applied yet) must not report the
@@ -368,7 +371,7 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Result<void, Failure>> sendPasswordResetEmail(String email) async {
     try {
       await SupabaseService.auth.resetPasswordForEmail(
-        email,
+        email.trim(),
         // Land on the reset screen (hash routing), not the site root.
         // The owner must allow-list this URL in Supabase Auth settings.
         redirectTo: EnvironmentConfig.passwordResetRedirectUrl,
@@ -381,6 +384,10 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<Result<void, Failure>> updatePassword(String newPassword) async {
+    if (newPassword.length < 10 || newPassword.length > 128) {
+      return Result.failure(const Failure.validation(
+          {'password': 'Password must be 10-128 characters'}));
+    }
     try {
       await SupabaseService.auth
           .updateUser(UserAttributes(password: newPassword));

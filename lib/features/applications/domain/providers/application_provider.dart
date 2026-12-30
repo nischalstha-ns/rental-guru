@@ -21,7 +21,8 @@ class ApplicationRepositoryImpl {
           .from('rental_applications')
           .select()
           .eq('tenant_id', uid)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(200);
       return Result.success(_map(data));
     } catch (e, st) {
       return Result.failure(ErrorMapper.mapError(e, st));
@@ -36,7 +37,8 @@ class ApplicationRepositoryImpl {
           .from('rental_applications')
           .select()
           .eq('status', 'approved')
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(200);
       return Result.success(_map(data));
     } catch (e, st) {
       return Result.failure(ErrorMapper.mapError(e, st));
@@ -67,6 +69,10 @@ class ApplicationRepositoryImpl {
       if (uid == null) {
         return Result.failure(const Failure.auth('Please sign in to apply.'));
       }
+      if (message.trim().length > 2000) {
+        return Result.failure(const Failure.validation(
+            {'message': 'Message must be 2000 characters or fewer.'}));
+      }
       await SupabaseService.client.from('rental_applications').insert({
         'property_id': propertyId,
         'tenant_id': uid,
@@ -90,6 +96,11 @@ class ApplicationRepositoryImpl {
       final uid = SupabaseService.currentUser?.id;
       if (uid == null) {
         return Result.failure(const Failure.auth('Please sign in.'));
+      }
+      if (!['under_review', 'approved', 'rejected', 'withdrawn']
+          .contains(status)) {
+        return Result.failure(const Failure.validation(
+            {'status': 'Invalid application status.'}));
       }
       await SupabaseService.client.from('rental_applications').update({
         'status': status,

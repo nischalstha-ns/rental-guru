@@ -1,19 +1,29 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/route_names.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../domain/providers/verification_provider.dart';
 
-class FaceCaptureScreen extends StatefulWidget {
+/// Captures a live face photo and uploads it to the private
+/// user-documents bucket as `live_face_photo` for admin review.
+/// (Automated face matching, if enabled, runs server-side in the
+/// face-verify Edge Function; this screen never claims a match.)
+class FaceCaptureScreen extends ConsumerStatefulWidget {
   const FaceCaptureScreen({super.key});
   @override
-  State<FaceCaptureScreen> createState() => _FaceCaptureScreenState();
+  ConsumerState<FaceCaptureScreen> createState() => _FaceCaptureScreenState();
 }
 
-class _FaceCaptureScreenState extends State<FaceCaptureScreen> {
+class _FaceCaptureScreenState extends ConsumerState<FaceCaptureScreen> {
   CameraController? _controller;
   bool _captured = false;
+  bool _uploading = false;
   bool _initializing = true;
   String? _error;
 
@@ -66,19 +76,45 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen> {
 
   Future<void> _capture() async {
     final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
+    if (controller == null || !controller.value.isInitialized || _uploading) {
+      return;
+    }
+    final uid = SupabaseService.currentUser?.id;
+    if (uid == null) {
+      context.toastError('Please sign in to upload your face photo.',
+          title: 'Sign in required');
+      return;
+    }
+    setState(() => _uploading = true);
     try {
-      await controller.takePicture();
-      if (mounted) {
-        setState(() => _captured = true);
-        context.toastSuccess('Face photo captured successfully.',
-            title: 'Photo captured');
-      }
+      final photo = await controller.takePicture();
+      final bytes = await photo.readAsBytes();
+      final result =
+          await ref.read(verificationRepositoryProvider).uploadDocument(
+                userId: uid,
+                documentType: AppConstants.docTypeLiveFacePhoto,
+                filePath: photo.name,
+                mimeType: 'image/jpeg',
+                fileSize: bytes.length,
+                bytes: bytes,
+              );
+      if (!mounted) return;
+      result.fold(
+        (failure) => context.toastError(ErrorMapper.friendly(failure),
+            title: 'Face photo upload failed'),
+        (_) {
+          setState(() => _captured = true);
+          context.toastSuccess('Face photo saved privately for admin review.',
+              title: 'Photo captured');
+        },
+      );
     } catch (_) {
       if (mounted) {
         context.toastError('Could not take the photo. Please try again.',
             title: 'Capture failed');
       }
+    } finally {
+      if (mounted) setState(() => _uploading = false);
     }
   }
 
@@ -122,9 +158,9 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen> {
             child: Column(children: [
               if (!_captured)
                 FilledButton.icon(
-                    onPressed: _capture,
+                    onPressed: _uploading ? null : _capture,
                     icon: const Icon(Icons.camera_alt),
-                    label: const Text('Capture Face')),
+                    label: Text(_uploading ? 'Saving…' : 'Capture Face')),
               if (_captured)
                 FilledButton(
                     onPressed: () => context.push(RouteName.reviewSubmission),

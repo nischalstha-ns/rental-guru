@@ -44,9 +44,19 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Environment files containing secrets
+# Environment files containing secrets (never commit real keys)
+.env
+.env.*
+!.env.example
 assets/.env
-assets/.env.local
+assets/.env.*
+!assets/.env.example
+*.jks
+*.keystore
+key.properties
+android/key.properties
+service-account*.json
+*-service-account.json
 
 # macOS .DS_Store files
 **/.DS_Store

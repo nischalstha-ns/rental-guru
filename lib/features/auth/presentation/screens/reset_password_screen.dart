@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/route_names.dart';
 import '../../../../core/errors/failure.dart';
+import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../domain/providers/auth_provider.dart';
 
@@ -152,8 +153,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                         icon: Icon(
                             _obscure ? Icons.visibility_off : Icons.visibility),
                         onPressed: () => setState(() => _obscure = !_obscure))),
-                validator: (v) =>
-                    (v == null || v.length < 8) ? 'Min 8 characters' : null),
+                validator: Validators.password),
             const SizedBox(height: 16),
             TextFormField(
                 controller: _confirmCtrl,

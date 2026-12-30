@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 /// Runtime configuration supplied with `--dart-define`.
@@ -13,17 +15,47 @@ class EnvironmentConfig {
       ? _publishableKey.trim()
       : _anonKey.trim();
   static bool get isConfigured =>
-      supabaseUrl.startsWith('https://') &&
-      !supabaseUrl.contains('YOUR_PROJECT_ID') &&
-      supabaseKey.isNotEmpty &&
-      !supabaseKey.contains('your_supabase');
+      isValidSupabaseUrl(supabaseUrl) && isPublishableKey(supabaseKey);
   static List<String> get missing => [
-        if (!supabaseUrl.startsWith('https://') ||
-            supabaseUrl.contains('YOUR_PROJECT_ID'))
-          'SUPABASE_URL',
-        if (supabaseKey.isEmpty || supabaseKey.contains('your_supabase'))
-          'SUPABASE_PUBLISHABLE_KEY',
+        if (!isValidSupabaseUrl(supabaseUrl)) 'SUPABASE_URL',
+        if (!isPublishableKey(supabaseKey)) 'SUPABASE_PUBLISHABLE_KEY',
       ];
+
+  /// HTTPS origin only: no credentials, path, query or fragment, so a
+  /// misconfigured build cannot silently talk to an unexpected endpoint.
+  static bool isValidSupabaseUrl(String value) {
+    final uri = Uri.tryParse(value.trim());
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.contains('.') &&
+        !uri.host.contains('YOUR_PROJECT_ID') &&
+        uri.userInfo.isEmpty &&
+        (uri.path.isEmpty || uri.path == '/') &&
+        uri.query.isEmpty &&
+        uri.fragment.isEmpty;
+  }
+
+  /// Only a publishable/anon key may ship in the client. A service-role
+  /// JWT (role claim) or a secret key (sb_secret_...) bypasses RLS, so
+  /// refuse to start with one instead of leaking it in the web bundle.
+  static bool isPublishableKey(String value) {
+    final key = value.trim();
+    if (key.isEmpty || key.contains('your_supabase')) return false;
+    if (key.startsWith('sb_secret_')) return false;
+    final parts = key.split('.');
+    if (parts.length == 3) {
+      try {
+        final payload =
+            utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
+        final claims = jsonDecode(payload);
+        if (claims is Map && claims['role'] == 'service_role') return false;
+      } catch (_) {
+        return false; // JWT-shaped but undecodable: fail closed.
+      }
+    }
+    return true;
+  }
+
   static bool validate() => isConfigured;
 
   /// Origin the web build is served from (e.g. the Vercel domain), or null

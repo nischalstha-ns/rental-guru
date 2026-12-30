@@ -12,7 +12,15 @@ import '../payments/domain/providers/payment_provider.dart';
 import '../properties/domain/providers/property_provider.dart';
 
 String paymentsCsv(List<PaymentModel> payments) {
-  String esc(Object? v) => '"${(v ?? '').toString().replaceAll('"', '""')}"';
+  // Quote every text cell and neutralise spreadsheet formula injection:
+  // a reference starting with = + - @ (or tab/CR) would otherwise run as
+  // a formula when pasted into Excel/Sheets.
+  String esc(Object? v) {
+    var s = (v ?? '').toString();
+    if (s.isNotEmpty && '=+-@\t\r'.contains(s[0])) s = "'$s";
+    return '"${s.replaceAll('"', '""')}"';
+  }
+
   final rows = <String>[
     'date_due,amount_rs,type,status,paid_at,reference',
     for (final p in payments)

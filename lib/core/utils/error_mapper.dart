@@ -162,13 +162,16 @@ class ErrorMapper {
         return const Failure.auth(
             'Please verify your email address before signing in.');
       case 'User not found':
-        return const Failure.auth('No account found with this email address.');
+        // Do not reveal whether an email is registered.
+        return const Failure.auth(
+            'Invalid email or password. Please try again.');
       case 'User already registered':
         return const Failure.auth(
-            'An account with this email already exists. Try signing in.');
+            'Registration could not be completed. If you already have '
+            'an account, try signing in or resetting your password.');
       case 'Password should be at least 6 characters':
         return const Failure.auth(
-            'Password is too short. Use at least 6 characters.');
+            'Password is too short. Use at least 10 characters.');
       case 'Invalid API key':
         return const Failure.unknown(
             'Authentication service unavailable. Please contact support.');

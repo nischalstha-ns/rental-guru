@@ -128,24 +128,6 @@ String _when(DateTime? d) {
   return '$date $time';
 }
 
-/// Best-effort notification row for the recipient. The message itself is
-/// already saved; a blocked/missing notifications insert (RLS, table not
-/// migrated yet) must never report the message as failed.
-Future<void> _notifyRecipient(String recipientId, String body) async {
-  try {
-    final preview = body.length <= 120 ? body : '${body.substring(0, 117)}…';
-    await SupabaseService.client.from('notifications').insert({
-      'user_id': recipientId,
-      'title': 'New message',
-      'body': preview,
-      'type': 'message',
-      'link_route': RouteName.messages,
-    });
-  } catch (_) {
-    // Intentionally ignored — see doc comment above.
-  }
-}
-
 /// In-app messages between landlord and tenant: list, mark read, reply
 /// to the other party.
 class MessagesScreen extends ConsumerWidget {
@@ -234,7 +216,6 @@ class MessagesScreen extends ConsumerWidget {
                           'body': body,
                           'is_read': false,
                         });
-                        await _notifyRecipient(recipientId, body);
                         ref.invalidate(messagesProvider);
                         AppToast.success('Message sent to $recipientName.',
                             title: 'Message sent');

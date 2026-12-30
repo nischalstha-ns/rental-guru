@@ -11,7 +11,8 @@ class PaymentRepositoryImpl {
       final data = await SupabaseService.client
           .from('payments')
           .select()
-          .order('due_date', ascending: false);
+          .order('due_date', ascending: false)
+          .limit(500);
       return Result.success((data as List)
           .map(
               (j) => PaymentModel.fromJson(Map<String, dynamic>.from(j as Map)))
@@ -30,9 +31,13 @@ class PaymentRepositoryImpl {
       if (uid == null) {
         return Result.failure(const Failure.auth('Please sign in.'));
       }
-      if (amount <= 0) {
-        return Result.failure(
-            Failure.validation({'amount': 'Amount must be greater than zero'}));
+      if (!amount.isFinite || amount <= 0 || amount > 10000000) {
+        return Result.failure(const Failure.validation(
+            {'amount': 'Enter a valid amount (max Rs 1,00,00,000).'}));
+      }
+      if (note.trim().length > 255) {
+        return Result.failure(const Failure.validation(
+            {'note': 'Reference must be 255 characters or fewer.'}));
       }
       final lease = await SupabaseService.client
           .from('leases')

@@ -65,7 +65,10 @@ async function rekognition(
   const accessKey = Deno.env.get("AWS_ACCESS_KEY_ID");
   const secretKey = Deno.env.get("AWS_SECRET_ACCESS_KEY");
   const sessionToken = Deno.env.get("AWS_SESSION_TOKEN");
-  if (!region || !accessKey || !secretKey) {
+  // Region comes from env, but validate its shape anyway: it becomes
+  // part of the request host, so anything else is a config error.
+  if (!region || !/^[a-z]{2}(-gov)?-[a-z]+-\d$/.test(region) ||
+      !accessKey || !secretKey) {
     throw new Error("aws_not_configured");
   }
 
@@ -115,6 +118,7 @@ async function rekognition(
         `SignedHeaders=${signedHeaders}, Signature=${signature}`,
     },
     body,
+    signal: AbortSignal.timeout(15_000),
   });
 
   let data: Record<string, unknown> = {};
@@ -143,6 +147,24 @@ function validateImage(input: unknown): string | null {
   const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
   if (!isJpeg && !isPng) return null;
   return base64;
+}
+
+// Best-effort per-user rate limit. Edge isolates are ephemeral and
+// parallel, so this only blunts bursts from one account; the real
+// control is AWS budget alarms / Supabase function limits (owner step).
+const RATE_LIMIT = 10; // requests per user per hour per isolate
+const rateBuckets = new Map<string, number[]>();
+function rateLimited(userId: string): boolean {
+  const now = Date.now();
+  const hits = (rateBuckets.get(userId) ?? []).filter((t) => now - t < 3_600_000);
+  if (hits.length >= RATE_LIMIT) {
+    rateBuckets.set(userId, hits);
+    return true;
+  }
+  hits.push(now);
+  rateBuckets.set(userId, hits);
+  if (rateBuckets.size > 10_000) rateBuckets.clear();
+  return false;
 }
 
 Deno.serve(async (req) => {
@@ -188,17 +210,40 @@ Deno.serve(async (req) => {
     const { data: profile } = await supabase
       .from("profiles").select("account_status").eq("id", userId).maybeSingle();
     if (!profile) return json(req, 403, { error: "Profile not found" });
-    if (profile.account_status === "suspended") {
-      return json(req, 403, { error: "Account suspended" });
+    if (profile.account_status !== "active") {
+      return json(req, 403, { error: "Account is not active" });
+    }
+    if (rateLimited(userId)) {
+      return json(req, 429, { error: "Too many attempts. Try again later." });
     }
 
     if (!(req.headers.get("Content-Type") ?? "").includes("application/json")) {
       return json(req, 415, { error: "Expected application/json" });
     }
-    const rawBody = await req.text();
-    if (rawBody.length > MAX_BODY_CHARS) {
+    const declared = Number(req.headers.get("Content-Length") ?? "0");
+    if (declared > MAX_BODY_CHARS) {
       return json(req, 413, { error: "Image too large" });
     }
+    // Stream with a hard cap so a chunked/lying client cannot make the
+    // function buffer an unbounded body in memory.
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    if (req.body) {
+      for await (const chunk of req.body) {
+        total += chunk.length;
+        if (total > MAX_BODY_CHARS) {
+          return json(req, 413, { error: "Image too large" });
+        }
+        chunks.push(chunk);
+      }
+    }
+    const joined = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      joined.set(chunk, offset);
+      offset += chunk.length;
+    }
+    const rawBody = new TextDecoder().decode(joined);
     let body: Record<string, unknown>;
     try {
       body = JSON.parse(rawBody);

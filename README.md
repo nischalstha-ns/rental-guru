@@ -16,9 +16,13 @@ verification.
    the `notifications` table + RLS, in that order. Do not re-run it:
    the initial-schema part creates types/tables and is not idempotent.
    **Existing project** (initial schema already applied): do not run
-   the all-in-one file; run the rerunnable
-   `supabase/migrations/20261230000000_security_fixes.sql` instead
-   (same RLS/storage logic plus `notifications`).
+   the all-in-one file; run the rerunnable migrations in order instead:
+   `20261230000000_security_fixes.sql`, then
+   `20261230010000_tenant_alerts.sql`, then
+   `20261230020000_security_hardening.sql` (suspended-account lockout,
+   invite/message/maintenance rules, input bounds). Until the last one
+   is applied, suspended accounts are blocked only by the app UI, not
+   by the API.
 3. Authentication → URL Configuration:
    - Site URL: `https://rental-guru-weld.vercel.app`
    - Redirect URLs: add exactly
@@ -60,7 +64,12 @@ review works without it.
 ## Security notes
 - RLS on every table; users cannot change their own role/verification/
   account status, cannot mark their own payment paid, and cannot read
-  other users' profiles/documents (see security migration).
+  other users' profiles/documents (see security migrations).
+- Suspended/pending-review accounts are locked out at the API by
+  restrictive RLS policies (after the 20261230020000 migration), not
+  just hidden by the UI. The app refuses to start with a service-role
+  or secret key, uploads are type-sniffed from magic bytes, and invite
+  codes are 16 characters with immutable terms.
 - Payments recorded by tenants stay `pending` until landlord/admin
   confirms receipt.
 - Release Android builds need your own keystore; debug signing is only

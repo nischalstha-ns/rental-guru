@@ -11,7 +11,8 @@ class MaintenanceRepositoryImpl {
       final data = await SupabaseService.client
           .from('maintenance_requests')
           .select()
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .limit(200);
       return Result.success((data as List)
           .map((j) => MaintenanceRequestModel.fromJson(
               Map<String, dynamic>.from(j as Map)))
@@ -30,6 +31,16 @@ class MaintenanceRepositoryImpl {
       final uid = SupabaseService.currentUser?.id;
       if (uid == null) {
         return Result.failure(const Failure.auth('Please sign in.'));
+      }
+      if (description.trim().isEmpty || description.trim().length > 5000) {
+        return Result.failure(const Failure.validation({
+          'description': 'Please describe the problem (max 5000 characters).'
+        }));
+      }
+      if (!['low', 'medium', 'high', 'urgent', 'emergency']
+          .contains(priority)) {
+        return Result.failure(
+            const Failure.validation({'priority': 'Invalid priority.'}));
       }
       var propId = propertyId;
       if (propId == null) {
@@ -67,6 +78,10 @@ class MaintenanceRepositoryImpl {
 
   /// Landlord/manager status update; DB trigger notifies the tenant.
   Future<Result<void, Failure>> updateStatus(String id, String status) async {
+    if (!['open', 'in_progress', 'completed', 'cancelled'].contains(status)) {
+      return Result.failure(
+          const Failure.validation({'status': 'Invalid status.'}));
+    }
     try {
       await SupabaseService.client
           .from('maintenance_requests')

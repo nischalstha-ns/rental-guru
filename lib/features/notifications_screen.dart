@@ -43,6 +43,34 @@ class AppNotification {
       );
 }
 
+/// Only known in-app routes may be followed from a notification row.
+/// Anything else (external URLs, //host, query strings such as an
+/// invite code, admin routes) is ignored instead of navigated to.
+bool isSafeNotificationRoute(String? route) {
+  if (route == null) return false;
+  const allowed = {
+    RouteName.dashboard,
+    RouteName.landlordDashboard,
+    RouteName.managerDashboard,
+    RouteName.notifications,
+    RouteName.messages,
+    RouteName.reports,
+    RouteName.propertyListing,
+    RouteName.myApplications,
+    RouteName.paymentHistory,
+    RouteName.maintenanceList,
+    RouteName.verificationStatus,
+    RouteName.tenantList,
+    RouteName.leaseManagement,
+    RouteName.paymentTracking,
+    RouteName.maintenanceManagement,
+    RouteName.managerTenantManagement,
+    RouteName.profile,
+    RouteName.settings,
+  };
+  return allowed.contains(route);
+}
+
 class NotificationsResult {
   final List<AppNotification> items;
 
@@ -188,8 +216,7 @@ class NotificationsScreen extends ConsumerWidget {
                             ? null
                             : const Icon(Icons.circle, size: 10),
                         onTap: () async {
-                          if (n.linkRoute != null &&
-                              n.linkRoute!.startsWith('/')) {
+                          if (isSafeNotificationRoute(n.linkRoute)) {
                             context.go(n.linkRoute!);
                           }
                           if (n.isRead) return;
