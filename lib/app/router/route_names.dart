@@ -29,6 +29,8 @@ abstract final class RouteName {
   static const String profile = '/profile';
   static const String editProfile = '/profile/edit';
   static const String notifications = '/notifications';
+  static const String messages = '/messages';
+  static const String acceptInvite = '/accept-invite';
   static const String settings = '/settings';
 
   // Tenant

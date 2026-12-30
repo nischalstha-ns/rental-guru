@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../domain/providers/auth_provider.dart';
 import '../../domain/repositories/auth_repository.dart';
 
@@ -42,9 +43,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   Future<void> _handleRegister() async {
-    if (!_form.currentState!.validate()) return;
+    if (!_form.currentState!.validate()) {
+      context.toastWarning('Please fix the highlighted fields and try again.',
+          title: 'Check your details');
+      return;
+    }
     if (!_termsAccepted) {
-      setState(() => _errorMsg = 'Please accept the terms and privacy policy.');
+      const message = 'Please accept the terms and privacy policy.';
+      setState(() => _errorMsg = message);
+      context.toastWarning(message, title: 'Terms not accepted');
       return;
     }
     setState(() {
@@ -62,7 +69,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           role: _selectedRole);
       if (!mounted) return;
       if (result.isFailure) {
-        setState(() => _errorMsg = result.getFailure().message);
+        final message = result.getFailure().message;
+        setState(() => _errorMsg = message);
+        context.toastError(message, title: 'Registration failed');
         return;
       }
       switch (result.getSuccess()) {
@@ -70,11 +79,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           // No session yet: show the check-your-email screen instead of
           // navigating to a dashboard the router would bounce off.
           setState(() => _confirmationEmail = email);
+          context.toastInfo(
+              'We sent a confirmation link to $email. Open it to confirm '
+              'your account, then sign in.',
+              title: 'Check your email');
         case SignUpOutcome.signedIn:
           // Wait for the auth stream, then land on this role's dashboard.
           // (The router redirect on refresh does the same.)
           final state = await _waitForSignedIn();
           if (!mounted) return;
+          context.toastSuccess('Your account is ready. Welcome to Rent Guru!',
+              title: 'Registration successful');
           context.go(state?.homeRoute ?? RouteName.dashboard);
       }
     } finally {

@@ -4,6 +4,7 @@ import '../../../../core/utils/validators.dart';
 import '../../../properties/domain/providers/property_provider.dart';
 import '../../data/models/property_model.dart';
 import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 class EditPropertyScreen extends ConsumerStatefulWidget {
   final PropertyModel property;
@@ -48,14 +49,20 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
     final result = await repository.update(widget.property.id, updated);
     if (!mounted) return;
     result.fold(
-      (l) => setState(() {
-        _errorMsg = ErrorMapper.friendly(l);
-        _loading = false;
-      }),
+      (l) {
+        setState(() {
+          _errorMsg = ErrorMapper.friendly(l);
+          _loading = false;
+        });
+        context.toastError(ErrorMapper.friendly(l),
+            title: 'Could not update property');
+      },
       (_) {
         ref.invalidate(myPropertiesProvider);
         ref.invalidate(propertyListProvider);
         ref.invalidate(propertyDetailProvider(widget.property.id));
+        context.toastSuccess('Property updated successfully.',
+            title: 'Property updated');
         Navigator.pop(context);
       },
     );

@@ -4,6 +4,7 @@ import '../../../../core/utils/validators.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../maintenance/domain/providers/maintenance_provider.dart';
 import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 class CreateMaintenanceScreen extends ConsumerStatefulWidget {
   const CreateMaintenanceScreen({super.key});
@@ -38,12 +39,17 @@ class _CreateMaintenanceScreenState
         description: _descCtrl.text.trim(),
         priority: _selectedPriority);
     if (!mounted) return;
-    result.fold(
-        (l) => setState(() {
-              _error = ErrorMapper.friendly(l);
-              _loading = false;
-            }), (_) {
+    result.fold((l) {
+      setState(() {
+        _error = ErrorMapper.friendly(l);
+        _loading = false;
+      });
+      context.toastError(ErrorMapper.friendly(l),
+          title: 'Could not create request');
+    }, (_) {
       ref.invalidate(maintenanceRequestsProvider);
+      context.toastSuccess('Maintenance request submitted successfully.',
+          title: 'Request submitted');
       Navigator.pop(context);
     });
   }

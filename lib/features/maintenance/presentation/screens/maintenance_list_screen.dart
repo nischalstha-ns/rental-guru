@@ -6,6 +6,8 @@ import '../../../../app/router/route_names.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/widgets/error_view.dart';
+import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/utils/error_mapper.dart';
 import '../../data/models/maintenance_request_model.dart';
 import '../../../maintenance/domain/providers/maintenance_provider.dart';
 
@@ -62,11 +64,11 @@ class MaintenanceListScreen extends ConsumerWidget {
   }
 }
 
-class MaintenanceCard extends StatelessWidget {
+class MaintenanceCard extends ConsumerWidget {
   final MaintenanceRequestModel request;
   const MaintenanceCard({super.key, required this.request});
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final color = switch (request.priority) {
       AppConstants.maintenancePriorityLow => AppColors.navy,
       AppConstants.maintenancePriorityMedium => AppColors.amber,
@@ -84,8 +86,31 @@ class MaintenanceCard extends StatelessWidget {
                 request.title.isEmpty ? request.description : request.title),
             subtitle: Text(
                 'Priority: ${request.priority.capitalize()} | Status: ${request.status.replaceAll('_', ' ').capitalize()}'),
-            trailing:
-                Text(request.createdAt.toLocal().toString().split(' ').first)));
+            trailing: PopupMenuButton<String>(
+              tooltip: 'Update status',
+              onSelected: (status) async {
+                final result = await ref
+                    .read(maintenanceRepositoryProvider)
+                    .updateStatus(request.id, status);
+                result.fold(
+                  (l) => AppToast.error(ErrorMapper.friendly(l),
+                      title: 'Status update failed'),
+                  (_) {
+                    ref.invalidate(maintenanceRequestsProvider);
+                    AppToast.success(
+                        'Maintenance marked ${status.replaceAll('_', ' ')}. '
+                        'The tenant has been notified.',
+                        title: 'Maintenance updated');
+                  },
+                );
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'open', child: Text('Open')),
+                PopupMenuItem(value: 'in_progress', child: Text('In progress')),
+                PopupMenuItem(value: 'completed', child: Text('Completed')),
+                PopupMenuItem(value: 'cancelled', child: Text('Cancelled')),
+              ],
+            )));
   }
 
   IconData _priorityIcon(String priority) => switch (priority) {

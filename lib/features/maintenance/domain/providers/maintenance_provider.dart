@@ -64,6 +64,18 @@ class MaintenanceRepositoryImpl {
       return Result.failure(ErrorMapper.mapError(e, st));
     }
   }
+
+  /// Landlord/manager status update; DB trigger notifies the tenant.
+  Future<Result<void, Failure>> updateStatus(String id, String status) async {
+    try {
+      await SupabaseService.client
+          .from('maintenance_requests')
+          .update({'status': status}).eq('id', id);
+      return const Result.success(null);
+    } catch (e, st) {
+      return Result.failure(ErrorMapper.mapError(e, st));
+    }
+  }
 }
 
 final maintenanceRepositoryProvider =

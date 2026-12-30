@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/route_names.dart';
 import '../../../../core/errors/failure.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../domain/providers/auth_provider.dart';
 
 /// Set a new password from a password-recovery session (the link in the
@@ -25,6 +26,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   bool _loading = false;
   String? _error;
   bool _success = false;
+  bool _invalidLinkToastShown = false;
 
   @override
   void dispose() {
@@ -34,7 +36,11 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   }
 
   Future<void> _handleSubmit() async {
-    if (!_form.currentState!.validate()) return;
+    if (!_form.currentState!.validate()) {
+      context.toastWarning('Please fix the highlighted fields and try again.',
+          title: 'Check your details');
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -44,7 +50,9 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
           await ref.read(authRepositoryProvider).updatePassword(_passCtrl.text);
       if (!mounted) return;
       if (result.isFailure) {
-        setState(() => _error = result.getFailure().message);
+        final message = result.getFailure().message;
+        setState(() => _error = message);
+        context.toastError(message, title: 'Password update failed');
         return;
       }
       // End the recovery session so the user signs in fresh with the new
@@ -56,6 +64,8 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       }
       if (!mounted) return;
       setState(() => _success = true);
+      context.toastSuccess('Sign in with your new password.',
+          title: 'Password updated');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -87,6 +97,19 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     } else if (authState == null && !authAsync.hasError) {
       body = const Center(child: CircularProgressIndicator());
     } else if (authState?.user == null) {
+      // Popup once (guarded, so rebuilds cannot spam it); the inline
+      // explanation below stays as well.
+      if (!_invalidLinkToastShown) {
+        _invalidLinkToastShown = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            AppToast.warning(
+                'This reset link is invalid or has expired. Request a new '
+                'password reset link and try again.',
+                title: 'Reset link expired');
+          }
+        });
+      }
       body = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         Icon(Icons.link_off, size: 64, color: theme.colorScheme.error),
         const SizedBox(height: 16),

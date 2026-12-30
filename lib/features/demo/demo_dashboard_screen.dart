@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/router/route_names.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/stitch.dart';
 
 /// Safe, read-only demo dashboards.
@@ -44,6 +45,12 @@ class DemoDashboardScreen extends StatelessWidget {
 
   final DemoRole role;
 
+  void _exitDemo(BuildContext context) {
+    context.toastInfo('You have exited the demo. Sign in to use your account.',
+        title: 'Demo exited');
+    context.go(RouteName.login);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -58,7 +65,7 @@ class DemoDashboardScreen extends StatelessWidget {
           IconButton(
             tooltip: 'Exit demo',
             icon: const Icon(Icons.logout),
-            onPressed: () => context.go(RouteName.login),
+            onPressed: () => _exitDemo(context),
           ),
         ],
       ),
@@ -89,7 +96,14 @@ class DemoDashboardScreen extends StatelessWidget {
                         ChoiceChip(
                           label: Text('${item.label} demo'),
                           selected: item == role,
-                          onSelected: (_) => context.go(item.route),
+                          onSelected: (_) {
+                            if (item == role) return;
+                            context.toastInfo(
+                                'You are now viewing the ${item.label} demo '
+                                'with sample data.',
+                                title: 'Demo role switched');
+                            context.go(item.route);
+                          },
                         ),
                     ],
                   ),
@@ -136,7 +150,7 @@ class DemoDashboardScreen extends StatelessWidget {
                     const SizedBox(height: 24),
                   ],
                   OutlinedButton.icon(
-                    onPressed: () => context.go(RouteName.login),
+                    onPressed: () => _exitDemo(context),
                     icon: const Icon(Icons.login),
                     label: const Text('Exit demo and sign in'),
                   ),

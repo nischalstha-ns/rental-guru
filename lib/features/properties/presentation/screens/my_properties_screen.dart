@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/router/route_names.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/stitch.dart';
 import '../../data/models/property_model.dart';
@@ -123,14 +124,14 @@ class _MyPropertyCard extends ConsumerWidget {
             await ref.read(propertyRepositoryProvider).delete(property.id);
         if (!context.mounted) return;
         result.fold(
-          (l) => ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(ErrorMapper.friendly(l)))),
+          (l) => context.toastError(ErrorMapper.friendly(l),
+              title: 'Could not delete property'),
           (_) {
             ref.invalidate(myPropertiesProvider);
             ref.invalidate(propertyListProvider);
             ref.invalidate(propertyDetailProvider(property.id));
-            ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Property deleted')));
+            context.toastSuccess('Property deleted successfully.',
+                title: 'Property deleted');
           },
         );
     }

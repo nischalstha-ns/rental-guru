@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/route_names.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 import '../../../properties/domain/providers/property_provider.dart';
@@ -36,10 +37,13 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
             ),
             onPressed: () {
               setState(() => _isFavourite = !_isFavourite);
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(_isFavourite
-                      ? 'Saved to favourites'
-                      : 'Removed from favourites')));
+              if (_isFavourite) {
+                context.toastSuccess('Saved to favourites.',
+                    title: 'Favourite saved');
+              } else {
+                context.toastInfo('Removed from favourites.',
+                    title: 'Favourite removed');
+              }
             },
           ),
         ],

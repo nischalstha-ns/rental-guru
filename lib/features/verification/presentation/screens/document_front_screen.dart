@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../app/router/route_names.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 import '../../domain/providers/verification_provider.dart';
 
@@ -52,10 +53,18 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
         _bytes = bytes;
         _error = null;
       });
+      context.toastSuccess(
+          'Document ${widget.isFront ? 'front' : 'back'} photo selected. '
+          'Tap continue to upload it.',
+          title: 'Photo selected');
     } catch (e) {
       if (mounted) {
-        setState(() => _error =
-            'Could not open the ${source == ImageSource.camera ? 'camera' : 'gallery'}. Please try again or choose the other option.');
+        final message =
+            'Could not open the ${source == ImageSource.camera ? 'camera' : 'gallery'}. Please try again or choose the other option.';
+        setState(() => _error = message);
+        context.toastError(message,
+            title:
+                'Could not open ${source == ImageSource.camera ? 'camera' : 'gallery'}');
       }
     }
   }
@@ -67,6 +76,8 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
     final userId = ref.read(authStateProvider).value?.user?.id;
     if (userId == null) {
       setState(() => _error = 'Please sign in to upload documents.');
+      context.toastWarning('Please sign in to upload documents.',
+          title: 'Sign in required');
       return;
     }
     setState(() {
@@ -92,12 +103,19 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
             );
     if (!mounted) return;
     result.fold(
-      (l) => setState(() {
-        _error = ErrorMapper.friendly(l);
-        _loading = false;
-      }),
+      (l) {
+        setState(() {
+          _error = ErrorMapper.friendly(l);
+          _loading = false;
+        });
+        context.toastError(ErrorMapper.friendly(l),
+            title: 'Document upload failed');
+      },
       (_) {
         setState(() => _loading = false);
+        context.toastSuccess(
+            'Document ${widget.isFront ? 'front' : 'back'} uploaded successfully.',
+            title: 'Document uploaded');
         if (widget.isFront) {
           context.push(
               '${RouteName.documentBackUpload}?type=${Uri.encodeQueryComponent(_documentType)}');

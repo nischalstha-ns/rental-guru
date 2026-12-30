@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../data/models/payment_model.dart';
 import '../../../payments/domain/providers/payment_provider.dart';
@@ -11,6 +13,12 @@ class PaymentTrackingScreen extends ConsumerWidget {
   const PaymentTrackingScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(paymentListProvider, (previous, next) {
+      if (next is AsyncError && previous is! AsyncError) {
+        context.toastError(ErrorMapper.friendly(next.error),
+            title: 'Could not load payments');
+      }
+    });
     final payments = ref.watch(paymentListProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Payments')),

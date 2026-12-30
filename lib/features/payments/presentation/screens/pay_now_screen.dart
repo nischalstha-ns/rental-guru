@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/services/supabase_service.dart';
 import '../../../payments/domain/providers/payment_provider.dart';
 import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 class PayNowScreen extends ConsumerStatefulWidget {
   final String leaseId;
@@ -39,9 +40,11 @@ class _PayNowScreenState extends ConsumerState<PayNowScreen> {
       });
     } catch (e) {
       if (mounted) {
-        setState(() => _error = ErrorMapper.isMissingTable(e)
+        final message = ErrorMapper.isMissingTable(e)
             ? ErrorMapper.databaseSetupMessage
-            : 'Could not load this lease. Enter the amount manually.');
+            : 'Could not load this lease. Enter the amount manually.';
+        setState(() => _error = message);
+        context.toastError(message, title: 'Could not load lease');
       }
     }
   }
@@ -57,6 +60,8 @@ class _PayNowScreenState extends ConsumerState<PayNowScreen> {
     final amount = num.tryParse(_amountCtrl.text.trim());
     if (amount == null || amount <= 0) {
       setState(() => _error = 'Enter a valid amount greater than zero.');
+      context.toastWarning('Enter a valid amount greater than zero.',
+          title: 'Check the amount');
       return;
     }
     setState(() {
@@ -67,15 +72,18 @@ class _PayNowScreenState extends ConsumerState<PayNowScreen> {
         leaseId: widget.leaseId, amount: amount, note: _noteCtrl.text.trim());
     if (!mounted) return;
     result.fold(
-      (l) => setState(() {
-        _error = ErrorMapper.friendly(l);
-        _loading = false;
-      }),
+      (l) {
+        setState(() {
+          _error = ErrorMapper.friendly(l);
+          _loading = false;
+        });
+        context.toastError(ErrorMapper.friendly(l), title: 'Payment failed');
+      },
       (_) {
         ref.invalidate(paymentListProvider);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text(
-                'Payment recorded as pending verification by your landlord.')));
+        context.toastSuccess(
+            'Payment recorded as pending verification by your landlord.',
+            title: 'Payment recorded');
         context.pop();
       },
     );

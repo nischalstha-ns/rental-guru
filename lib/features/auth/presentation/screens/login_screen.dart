@@ -8,6 +8,7 @@ import '../../../../core/errors/failure.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/widgets/stitch.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../domain/providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -32,7 +33,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    if (!_form.currentState!.validate()) return;
+    if (!_form.currentState!.validate()) {
+      context.toastWarning('Please fix the highlighted fields and try again.',
+          title: 'Check your details');
+      return;
+    }
     setState(() {
       _loading = true;
       _errorMsg = null;
@@ -43,7 +48,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           .signIn(_emailCtrl.text.trim(), _passCtrl.text);
       if (!mounted) return;
       if (result.isFailure) {
-        setState(() => _errorMsg = result.getFailure().message);
+        final message = result.getFailure().message;
+        setState(() => _errorMsg = message);
+        context.toastError(message, title: 'Login failed');
         return;
       }
       // Wait for the auth stream to publish the signed-in state (profile
@@ -53,11 +60,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final state = await _waitForSignedIn();
       if (!mounted) return;
       if (state == null) {
-        setState(() => _errorMsg =
-            'You are signed in, but we could not load your account. '
-                'Please try again.');
+        const message = 'You are signed in, but we could not load your '
+            'account. Please try again.';
+        setState(() => _errorMsg = message);
+        context.toastError(message, title: 'Account load failed');
         return;
       }
+      context.toastSuccess('Welcome back! You are signed in.',
+          title: 'Login successful');
       context.go(state.homeRoute);
     } finally {
       if (mounted) setState(() => _loading = false);

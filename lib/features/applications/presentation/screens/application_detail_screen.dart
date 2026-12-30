@@ -7,6 +7,7 @@ import '../../../applications/domain/providers/application_provider.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 class ApplicationDetailScreen extends ConsumerWidget {
   final String applicationId;
@@ -91,14 +92,18 @@ class ApplicationDetailScreen extends ConsumerWidget {
             : null);
     if (!ctx.mounted) return;
     result.fold(
-      (l) => ScaffoldMessenger.of(ctx)
-          .showSnackBar(SnackBar(content: Text(ErrorMapper.friendly(l)))),
+      (l) => ctx.toastError(ErrorMapper.friendly(l),
+          title: 'Could not update application'),
       (_) {
         ref.invalidate(myApplicationsProvider);
         ref.invalidate(approvedApplicationsProvider);
         ref.invalidate(applicationDetailProvider(app.id));
-        ScaffoldMessenger.of(ctx)
-            .showSnackBar(SnackBar(content: Text('Application $status')));
+        if (status == AppConstants.applicationStatusRejected) {
+          ctx.toastInfo('Application rejected.', title: 'Application updated');
+        } else {
+          ctx.toastSuccess('Application $status successfully.',
+              title: 'Application updated');
+        }
         Navigator.pop(ctx);
       },
     );

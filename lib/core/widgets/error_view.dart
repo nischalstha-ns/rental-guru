@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../utils/error_mapper.dart';
+import 'app_toast.dart';
 
 /// Displays a plain-language error message with an optional retry button.
-class ErrorView extends StatelessWidget {
+class ErrorView extends StatefulWidget {
   final String message;
   final String? actionLabel;
   final VoidCallback? onRetry;
@@ -32,7 +33,25 @@ class ErrorView extends StatelessWidget {
   }
 
   @override
+  State<ErrorView> createState() => _ErrorViewState();
+}
+
+class _ErrorViewState extends State<ErrorView> {
+  @override
+  void initState() {
+    super.initState();
+    // Every problem also pops up, not only inline. AppToast de-duplicates
+    // identical messages, so rebuilds/retries do not spam.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppToast.error(widget.message);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final message = widget.message;
+    final onRetry = widget.onRetry;
+    final actionLabel = widget.actionLabel;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),

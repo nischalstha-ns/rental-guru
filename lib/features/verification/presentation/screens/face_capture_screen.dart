@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/route_names.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 class FaceCaptureScreen extends StatefulWidget {
   const FaceCaptureScreen({super.key});
@@ -58,6 +59,7 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen> {
               'Camera is not available on this device or permission was denied. '
               'You can continue — an admin can still review your documents.';
         });
+        context.toastWarning(_error!, title: 'Camera unavailable');
       }
     }
   }
@@ -67,11 +69,15 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen> {
     if (controller == null || !controller.value.isInitialized) return;
     try {
       await controller.takePicture();
-      if (mounted) setState(() => _captured = true);
+      if (mounted) {
+        setState(() => _captured = true);
+        context.toastSuccess('Face photo captured successfully.',
+            title: 'Photo captured');
+      }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Could not take the photo. Please try again.')));
+        context.toastError('Could not take the photo. Please try again.',
+            title: 'Capture failed');
       }
     }
   }

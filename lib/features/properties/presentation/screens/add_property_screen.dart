@@ -6,6 +6,7 @@ import '../../../properties/domain/providers/property_provider.dart';
 import '../../data/models/property_model.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/services/supabase_service.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 class AddPropertyScreen extends ConsumerStatefulWidget {
   const AddPropertyScreen({super.key});
@@ -36,6 +37,8 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
     final landlordId = SupabaseService.currentUser?.id;
     if (landlordId == null) {
       setState(() => _errorMsg = 'Please sign in to add a property.');
+      context.toastWarning('Please sign in to add a property.',
+          title: 'Sign in required');
       return;
     }
     setState(() {
@@ -58,13 +61,19 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
         );
     if (!mounted) return;
     result.fold(
-      (l) => setState(() {
-        _errorMsg = ErrorMapper.friendly(l);
-        _loading = false;
-      }),
+      (l) {
+        setState(() {
+          _errorMsg = ErrorMapper.friendly(l);
+          _loading = false;
+        });
+        context.toastError(ErrorMapper.friendly(l),
+            title: 'Could not add property');
+      },
       (_) {
         ref.invalidate(myPropertiesProvider);
         ref.invalidate(propertyListProvider);
+        context.toastSuccess('Property added successfully.',
+            title: 'Property added');
         context.pop();
       },
     );

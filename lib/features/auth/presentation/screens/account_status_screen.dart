@@ -2,12 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
+import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../domain/providers/auth_provider.dart';
 
-class AccountStatusScreen extends ConsumerWidget {
+class AccountStatusScreen extends ConsumerStatefulWidget {
   const AccountStatusScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AccountStatusScreen> createState() =>
+      _AccountStatusScreenState();
+}
+
+class _AccountStatusScreenState extends ConsumerState<AccountStatusScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Popup once on arrival; the inline explanation stays too.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AppToast.warning(
+            'Your account has been temporarily suspended. Please contact '
+            'support for assistance.',
+            title: 'Account suspended');
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
@@ -33,8 +55,13 @@ class AccountStatusScreen extends ConsumerWidget {
                         onPressed: () async {
                           try {
                             await ref.read(authRepositoryProvider).signOut();
-                          } catch (_) {
-                            /* router sends signed-out users to login */
+                            AppToast.success('You have been signed out.',
+                                title: 'Signed out');
+                          } catch (e) {
+                            // Router still sends the user to login, as
+                            // before; the popup says sign-out failed.
+                            AppToast.error(ErrorMapper.friendly(e),
+                                title: 'Sign out failed');
                           }
                           if (context.mounted) context.go(RouteName.login);
                         },

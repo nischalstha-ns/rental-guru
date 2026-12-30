@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
+import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/error_view.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -96,8 +98,15 @@ class ProfileScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: () async {
-                await ref.read(authRepositoryProvider).signOut();
-                if (context.mounted) context.go(RouteName.login);
+                try {
+                  await ref.read(authRepositoryProvider).signOut();
+                  AppToast.success('You have been signed out.',
+                      title: 'Signed out');
+                  if (context.mounted) context.go(RouteName.login);
+                } catch (e) {
+                  AppToast.error(ErrorMapper.friendly(e),
+                      title: 'Sign out failed');
+                }
               },
               icon: const Icon(Icons.logout),
               label: const Text('Sign Out'),

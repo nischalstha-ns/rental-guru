@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../domain/providers/auth_provider.dart';
 
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
@@ -27,7 +28,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   }
 
   Future<void> _handleSubmit() async {
-    if (!_form.currentState!.validate()) return;
+    if (!_form.currentState!.validate()) {
+      context.toastWarning('Please enter a valid email address.',
+          title: 'Check your details');
+      return;
+    }
     setState(() {
       _loading = true;
       _errorMsg = null;
@@ -38,8 +43,15 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           .sendPasswordResetEmail(_emailCtrl.text.trim());
       if (!mounted) return;
       result.fold(
-        (l) => setState(() => _errorMsg = l.message),
-        (_) => setState(() => _sent = true),
+        (l) {
+          setState(() => _errorMsg = l.message);
+          context.toastError(l.message, title: 'Reset email failed');
+        },
+        (_) {
+          setState(() => _sent = true);
+          context.toastSuccess('We sent a password reset link to your email.',
+              title: 'Reset email sent');
+        },
       );
     } finally {
       if (mounted) setState(() => _loading = false);

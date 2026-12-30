@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 
 import '../../app/router/route_names.dart';
 import '../../app/theme/app_theme.dart';
 import '../services/supabase_service.dart';
 import '../utils/error_mapper.dart';
+import 'app_toast.dart';
 import '../../features/auth/domain/providers/auth_provider.dart';
+import '../../features/notifications_screen.dart';
 
 /// Shared Stitch-style building blocks + app shell (sidebar/header).
 
@@ -185,6 +188,7 @@ const shellNav = <NavItem>[
   NavItem('Maintenance', Icons.build_outlined, RouteName.maintenanceList),
   NavItem(
       'Notifications', Icons.notifications_outlined, RouteName.notifications),
+  NavItem('Messages', Icons.chat_bubble_outline, RouteName.messages),
   NavItem('Profile', Icons.person_outline, RouteName.profile),
   NavItem('Settings', Icons.settings_outlined, RouteName.settings),
 ];
@@ -247,9 +251,108 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   final _searchCtrl = TextEditingController();
+  RealtimeChannel? _notificationChannel;
+  String? _notificationUid;
+  String? _profileErrorShown;
+  String? _dueAlertsUid;
+  ProviderSubscription<AsyncValue<AuthState>>? _authSub;
+
+  @override
+  void initState() {
+    super.initState();
+    // New notification arrival -> popup, wherever the user is in the app.
+    _authSub = ref.listenManual(authStateProvider, (_, next) {
+      _syncNotificationChannel(next.valueOrNull?.user?.id);
+      _generateDueAlerts(next.valueOrNull?.user?.id);
+      final profileError = next.valueOrNull?.profileError;
+      if (profileError != null &&
+          profileError.isNotEmpty &&
+          profileError != _profileErrorShown) {
+        _profileErrorShown = profileError;
+        AppToast.warning(profileError, title: 'Account update');
+      }
+    }, fireImmediately: true);
+  }
+
+  /// Rent-due / overdue / lease-expiry alerts are generated server-side
+  /// (deduped), once per signed-in user per app session. New rows then
+  /// arrive through the realtime channel below as popups.
+  Future<void> _generateDueAlerts(String? uid) async {
+    if (uid == null || uid == _dueAlertsUid) return;
+    _dueAlertsUid = uid;
+    try {
+      final created = await SupabaseService.client.rpc('generate_due_alerts');
+      final count = created is num ? created.toInt() : 0;
+      if (count > 0) {
+        ref.invalidate(notificationsProvider);
+        AppToast.warning(
+          'You have $count new rent/lease alert${count == 1 ? '' : 's'}. '
+          'Open Notifications to see them.',
+          title: 'New alerts',
+        );
+      }
+    } catch (_) {
+      // Migration not applied yet or offline: alerts simply do not
+      // generate; the rest of the app keeps working.
+      _dueAlertsUid = null;
+    }
+  }
+
+  void _syncNotificationChannel(String? uid) {
+    if (uid == _notificationUid) return;
+    _notificationUid = uid;
+    final old = _notificationChannel;
+    _notificationChannel = null;
+    if (old != null) {
+      SupabaseService.client.removeChannel(old);
+    }
+    if (uid == null) return;
+    try {
+      _notificationChannel = SupabaseService.client
+          .channel('notifications-$uid')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'notifications',
+            filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'user_id',
+              value: uid,
+            ),
+            callback: (payload) {
+              final row = payload.newRecord;
+              final title = (row['title'] as String?)?.trim();
+              final body = (row['body'] as String?)?.trim();
+              ref.invalidate(notificationsProvider);
+              AppToast.info(
+                (body == null || body.isEmpty)
+                    ? 'You have a new notification.'
+                    : body,
+                title: (title == null || title.isEmpty)
+                    ? 'New notification'
+                    : title,
+              );
+            },
+          )
+          .subscribe((status, error) {
+        if (status == RealtimeSubscribeStatus.channelError ||
+            status == RealtimeSubscribeStatus.timedOut) {
+          AppToast.warning(
+            'Live notifications are reconnecting. New updates may be delayed.',
+            title: 'Connection update',
+          );
+        }
+      });
+    } catch (_) {
+      // Realtime is best-effort; the notifications screen still loads.
+    }
+  }
 
   @override
   void dispose() {
+    _authSub?.close();
+    final channel = _notificationChannel;
+    if (channel != null) SupabaseService.client.removeChannel(channel);
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -268,12 +371,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   Future<void> _signOut() async {
     try {
       await SupabaseService.auth.signOut();
+      AppToast.success('You have been signed out.', title: 'Signed out');
       if (mounted) context.go(RouteName.login);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(ErrorMapper.friendly(e))));
-      }
+      AppToast.error(ErrorMapper.friendly(e), title: 'Sign out failed');
     }
   }
 

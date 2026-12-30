@@ -57,6 +57,16 @@ class TenantDashboardScreen extends ConsumerWidget {
                 icon: Icons.payments_outlined,
                 onTap: () => context.push(RouteName.paymentHistory)),
             KpiCard(
+                label: 'Landlord invite code',
+                value: 'Accept Invite',
+                icon: Icons.mark_email_read_outlined,
+                onTap: () => context.push(RouteName.acceptInvite)),
+            KpiCard(
+                label: 'Landlord messages',
+                value: 'Messages',
+                icon: Icons.chat_bubble_outline,
+                onTap: () => context.push(RouteName.messages)),
+            KpiCard(
                 label: 'Repairs',
                 value: 'Maintenance',
                 icon: Icons.build_outlined,

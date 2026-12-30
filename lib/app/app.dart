@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
+import '../core/widgets/app_toast.dart';
 
 /// Root widget of the Rental Management System.
 ///
@@ -22,6 +23,9 @@ class RentalApp extends ConsumerWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.system,
       routerConfig: ref.watch(appRouterProvider),
+      // Global popup/toast layer above every screen.
+      builder: (context, child) =>
+          ToastHost(child: child ?? const SizedBox.shrink()),
     );
   }
 }

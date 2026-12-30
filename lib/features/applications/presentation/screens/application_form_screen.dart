@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/route_names.dart';
 import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../applications/domain/providers/application_provider.dart';
 
 class ApplicationFormScreen extends ConsumerStatefulWidget {
@@ -38,6 +39,9 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen> {
     if (propertyId == null || propertyId.isEmpty) {
       setState(() =>
           _error = 'No property selected. Open a property and tap Apply Now.');
+      context.toastWarning(
+          'No property selected. Open a property and tap Apply Now.',
+          title: 'No property selected');
       return;
     }
     setState(() {
@@ -52,15 +56,19 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen> {
             );
     if (!mounted) return;
     result.fold(
-      (l) => setState(() {
-        _error = ErrorMapper.friendly(l);
-        _loading = false;
-      }),
+      (l) {
+        setState(() {
+          _error = ErrorMapper.friendly(l);
+          _loading = false;
+        });
+        context.toastError(ErrorMapper.friendly(l),
+            title: 'Could not submit application');
+      },
       (_) {
         ref.invalidate(myApplicationsProvider);
         ref.invalidate(approvedApplicationsProvider);
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Application submitted')));
+        context.toastSuccess('Application submitted successfully.',
+            title: 'Application submitted');
         context.go(RouteName.myApplications);
       },
     );

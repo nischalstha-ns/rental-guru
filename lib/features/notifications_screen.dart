@@ -6,6 +6,7 @@ import '../app/router/route_names.dart';
 import '../core/services/supabase_service.dart';
 import '../core/utils/error_mapper.dart';
 import '../core/widgets/error_view.dart';
+import '../core/widgets/app_toast.dart';
 import 'auth/domain/providers/auth_provider.dart';
 
 /// One row of the `notifications` table
@@ -16,6 +17,8 @@ class AppNotification {
   final String body;
   final bool isRead;
   final DateTime? createdAt;
+  final String? type;
+  final String? linkRoute;
 
   const AppNotification({
     required this.id,
@@ -23,6 +26,8 @@ class AppNotification {
     required this.body,
     required this.isRead,
     this.createdAt,
+    this.type,
+    this.linkRoute,
   });
 
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
@@ -33,6 +38,8 @@ class AppNotification {
         createdAt: j['created_at'] != null
             ? DateTime.tryParse(j['created_at'].toString())
             : null,
+        type: j['type'] as String?,
+        linkRoute: j['link_route'] as String?,
       );
 }
 
@@ -53,7 +60,7 @@ final notificationsProvider =
   try {
     final data = await SupabaseService.client
         .from('notifications')
-        .select('id, user_id, title, body, is_read, created_at')
+        .select('*')
         .eq('user_id', uid)
         .order('created_at', ascending: false)
         .limit(50);
@@ -98,11 +105,10 @@ class NotificationsScreen extends ConsumerWidget {
             onPressed: () async {
               try {
                 await _markRead(ref);
+                AppToast.success('All notifications marked as read.');
               } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(ErrorMapper.friendly(e))));
-                }
+                AppToast.error(ErrorMapper.friendly(e),
+                    title: 'Could not update notifications');
               }
             },
             child: const Text('Mark all read'),
@@ -181,20 +187,20 @@ class NotificationsScreen extends ConsumerWidget {
                         trailing: n.isRead
                             ? null
                             : const Icon(Icons.circle, size: 10),
-                        onTap: n.isRead
-                            ? null
-                            : () async {
-                                try {
-                                  await _markRead(ref, id: n.id);
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                            content:
-                                                Text(ErrorMapper.friendly(e))));
-                                  }
-                                }
-                              },
+                        onTap: () async {
+                          if (n.linkRoute != null &&
+                              n.linkRoute!.startsWith('/')) {
+                            context.go(n.linkRoute!);
+                          }
+                          if (n.isRead) return;
+                          try {
+                            await _markRead(ref, id: n.id);
+                            AppToast.success('Notification marked as read.');
+                          } catch (e) {
+                            AppToast.error(ErrorMapper.friendly(e),
+                                title: 'Could not update notification');
+                          }
+                        },
                       ),
                     );
                   },

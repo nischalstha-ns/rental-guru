@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 import '../../../profile/domain/providers/profile_provider.dart';
 
@@ -26,11 +27,20 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   Future<void> _load() async {
     final uid = ref.read(authStateProvider).value?.user?.id;
-    if (uid == null) return;
+    if (uid == null) {
+      const message = 'Please sign in to edit your profile.';
+      setState(() => _errorMsg = message);
+      context.toastWarning(message, title: 'Not signed in');
+      return;
+    }
     final result = await ref.read(profileRepositoryProvider).getProfile(uid);
     if (!mounted) return;
     result.fold(
-      (l) => setState(() => _errorMsg = ErrorMapper.friendly(l)),
+      (l) {
+        final message = ErrorMapper.friendly(l);
+        setState(() => _errorMsg = message);
+        context.toastError(message, title: 'Profile load failed');
+      },
       (profile) => setState(() {
         _nameCtrl.text = profile.fullName;
         _phoneCtrl.text = profile.phone ?? '';
@@ -46,10 +56,16 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
+    if (!_form.currentState!.validate()) {
+      context.toastWarning('Please fix the highlighted fields and try again.',
+          title: 'Check your details');
+      return;
+    }
     final uid = ref.read(authStateProvider).value?.user?.id;
     if (uid == null) {
-      setState(() => _errorMsg = 'Please sign in to edit your profile.');
+      const message = 'Please sign in to edit your profile.';
+      setState(() => _errorMsg = message);
+      context.toastWarning(message, title: 'Not signed in');
       return;
     }
     setState(() {
@@ -63,14 +79,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     });
     if (!mounted) return;
     result.fold(
-      (l) => setState(() {
-        _errorMsg = ErrorMapper.friendly(l);
-        _loading = false;
-      }),
+      (l) {
+        final message = ErrorMapper.friendly(l);
+        setState(() {
+          _errorMsg = message;
+          _loading = false;
+        });
+        context.toastError(message, title: 'Profile save failed');
+      },
       (_) {
         ref.invalidate(authStateProvider);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Profile saved')));
+        // Toast (not SnackBar) so the confirmation survives the pop.
+        context.toastSuccess('Your profile has been saved.',
+            title: 'Profile saved');
         Navigator.pop(context);
       },
     );

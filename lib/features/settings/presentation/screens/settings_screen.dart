@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/router/route_names.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/error_mapper.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -34,15 +35,15 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
+  // Language/Appearance/Help/About/Security already open an info dialog
+  // (the popup for those actions), so they get no second toast on top.
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
     try {
       await ref.read(authRepositoryProvider).signOut();
+      AppToast.success('You have been signed out.', title: 'Signed out');
       if (context.mounted) context.go(RouteName.login);
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(ErrorMapper.friendly(e))));
-      }
+      AppToast.error(ErrorMapper.friendly(e), title: 'Sign out failed');
     }
   }
 

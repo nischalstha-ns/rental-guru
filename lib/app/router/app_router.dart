@@ -15,6 +15,8 @@ import '../../features/demo/demo_dashboard_screen.dart';
 import '../../features/admin/presentation/screens/admin_dashboard_screen.dart';
 import '../../features/settings_screen.dart';
 import '../../features/notifications_screen.dart';
+import '../../features/messages/messages_screen.dart';
+import '../../features/tenants/accept_invite_screen.dart';
 import '../../features/properties/presentation/screens/property_listing_screen.dart';
 import '../../features/properties/presentation/screens/property_detail_screen.dart';
 import '../../features/verification/presentation/screens/intro_screen.dart';
@@ -182,6 +184,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: RouteName.notifications,
               builder: (_, __) => const NotificationsScreen()),
+          GoRoute(
+              path: RouteName.messages,
+              builder: (_, __) => const MessagesScreen()),
+          GoRoute(
+              path: RouteName.acceptInvite,
+              builder: (_, state) => AcceptInviteScreen(
+                  initialCode: state.uri.queryParameters['code'])),
+          GoRoute(
+              path: RouteName.maintenanceManagement,
+              builder: (_, __) => const MaintenanceListScreen()),
+          GoRoute(
+              path: RouteName.managerTenantManagement,
+              builder: (_, __) => const ManageTenantsScreen()),
           GoRoute(
               path: RouteName.propertyListing,
               builder: (_, __) => const PropertyListingScreen()),

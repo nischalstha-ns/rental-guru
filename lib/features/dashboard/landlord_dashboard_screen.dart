@@ -41,10 +41,15 @@ class LandlordDashboardScreen extends StatelessWidget {
                     icon: Icons.add_circle_outline,
                     onTap: () => context.push(RouteName.addProperty)),
                 KpiCard(
-                    label: 'Review tenants',
-                    value: 'Applications',
+                    label: 'Add / invite tenant',
+                    value: 'Tenants',
                     icon: Icons.assignment_outlined,
                     onTap: () => context.push(RouteName.tenantList)),
+                KpiCard(
+                    label: 'Tenant messages',
+                    value: 'Messages',
+                    icon: Icons.chat_bubble_outline,
+                    onTap: () => context.push(RouteName.messages)),
                 KpiCard(
                     label: 'Agreements',
                     value: 'Leases',
