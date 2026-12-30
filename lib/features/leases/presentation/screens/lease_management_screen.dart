@@ -62,11 +62,13 @@ class LeaseCard extends StatelessWidget {
                 decoration: BoxDecoration(
                     color: isActive
                         ? AppColors.green.withValues(alpha: 0.12)
-                        : AppColors.border,
+                        : Theme.of(context).colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(12)),
                 child: Text(isActive ? 'Active' : lease.status.capitalize(),
                     style: TextStyle(
-                        color: isActive ? AppColors.green : AppColors.slate,
+                        color: isActive
+                            ? Theme.of(context).colorScheme.secondary
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 12))),
             onTap: () => context
                 .push(RouteName.leaseDetails.replaceFirst(':id', lease.id))));

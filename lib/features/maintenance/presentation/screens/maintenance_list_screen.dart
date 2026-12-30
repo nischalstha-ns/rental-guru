@@ -74,7 +74,7 @@ class MaintenanceCard extends ConsumerWidget {
       AppConstants.maintenancePriorityMedium => AppColors.amber,
       AppConstants.maintenancePriorityHigh => AppColors.red,
       AppConstants.maintenancePriorityEmergency => AppColors.red,
-      _ => AppColors.slate
+      _ => Theme.of(context).colorScheme.onSurfaceVariant
     };
     return Card(
         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

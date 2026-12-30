@@ -210,7 +210,10 @@ class _ToastCardState extends State<_ToastCard> {
   (Color, IconData) get _style => switch (widget.toast.type) {
         ToastType.success => (AppColors.green, Icons.check_circle_rounded),
         ToastType.error => (AppColors.red, Icons.error_rounded),
-        ToastType.info => (AppColors.navy, Icons.notifications_active_rounded),
+        ToastType.info => (
+            const Color(0xFF3B82F6),
+            Icons.notifications_active_rounded
+          ),
         ToastType.warning => (AppColors.amber, Icons.warning_amber_rounded),
       };
 
@@ -229,7 +232,7 @@ class _ToastCardState extends State<_ToastCard> {
           liveRegion: true,
           label: '${widget.toast.title}. ${widget.toast.message}',
           child: Material(
-            color: Colors.white,
+            color: theme.colorScheme.surface,
             elevation: 8,
             shadowColor: Colors.black.withValues(alpha: 0.18),
             borderRadius: BorderRadius.circular(14),
@@ -262,12 +265,12 @@ class _ToastCardState extends State<_ToastCard> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(widget.toast.title,
-                                style: theme.textTheme.titleSmall
-                                    ?.copyWith(color: AppColors.ink)),
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                    color: theme.colorScheme.onSurface)),
                             const SizedBox(height: 2),
                             Text(widget.toast.message,
-                                style: theme.textTheme.bodySmall
-                                    ?.copyWith(color: AppColors.slate)),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant)),
                           ],
                         ),
                       ),
@@ -275,7 +278,7 @@ class _ToastCardState extends State<_ToastCard> {
                     IconButton(
                       tooltip: 'Dismiss',
                       icon: const Icon(Icons.close, size: 18),
-                      color: AppColors.slate,
+                      color: theme.colorScheme.onSurfaceVariant,
                       onPressed: _dismiss,
                     ),
                   ],

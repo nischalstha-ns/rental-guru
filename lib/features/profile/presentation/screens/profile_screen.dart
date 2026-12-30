@@ -128,7 +128,7 @@ class ProfileScreen extends ConsumerWidget {
     final color = switch (status) {
       AppConstants.verificationStatusApproved => AppColors.green,
       AppConstants.verificationStatusPending => AppColors.amber,
-      _ => AppColors.slate,
+      _ => Theme.of(ctx).colorScheme.onSurfaceVariant,
     };
     return Container(
       margin: const EdgeInsets.only(top: 4),

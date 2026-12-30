@@ -294,7 +294,9 @@ class _AcceptInviteScreenState extends ConsumerState<AcceptInviteScreen> {
                 ] else if (email != null) ...[
                   Text('Signed in as $email',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.slate)),
+                      style: TextStyle(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
                   const SizedBox(height: 16),
                 ],
                 if (_error != null) ...[

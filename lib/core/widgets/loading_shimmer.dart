@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../app/theme/app_theme.dart';
 import 'package:shimmer/shimmer.dart';
 
 /// A reusable shimmer placeholder for loading lists/cards.
@@ -23,13 +22,13 @@ class LoadingShimmer extends StatelessWidget {
       separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (_, index) {
         return Shimmer.fromColors(
-          baseColor: AppColors.slate,
-          highlightColor: AppColors.slate,
+          baseColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+          highlightColor: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: Container(
             height: height,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(12),
             ),
           ),

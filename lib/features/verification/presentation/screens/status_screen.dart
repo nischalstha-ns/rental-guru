@@ -23,7 +23,7 @@ class VerificationStatusScreen extends ConsumerWidget {
               AppConstants.verificationStatusApproved => AppColors.green,
               AppConstants.verificationStatusPending => AppColors.amber,
               AppConstants.verificationStatusRejected => AppColors.red,
-              _ => AppColors.slate
+              _ => Theme.of(context).colorScheme.onSurfaceVariant
             };
             return Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [

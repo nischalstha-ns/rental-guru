@@ -149,7 +149,7 @@ class _MyPropertyCard extends ConsumerWidget {
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => Container(
             height: 120,
-            color: AppColors.slate,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             child: const Icon(Icons.image_not_supported, size: 36),
           ),
         ),

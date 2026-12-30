@@ -7,6 +7,7 @@ import '../../../../app/router/route_names.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../app/theme/theme_mode_provider.dart';
 import '../../../../core/widgets/stitch.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../domain/providers/auth_provider.dart';
@@ -109,6 +110,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
+                            const Align(
+                                alignment: Alignment.centerRight,
+                                child: ThemeModeMenuButton()),
                             Icon(Icons.home_rounded,
                                 size: 72, color: theme.colorScheme.primary),
                             const SizedBox(height: 8),

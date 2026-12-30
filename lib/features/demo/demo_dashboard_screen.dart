@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/router/route_names.dart';
 import '../../app/theme/app_theme.dart';
+import '../../app/theme/theme_mode_provider.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/stitch.dart';
 
@@ -58,6 +59,7 @@ class DemoDashboardScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Rent Guru Dashboard'),
         actions: [
+          const ThemeModeMenuButton(),
           const Chip(
             avatar: Icon(Icons.science_outlined, size: 18),
             label: Text('DEMO'),

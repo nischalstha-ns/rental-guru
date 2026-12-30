@@ -66,7 +66,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => Container(
                         height: 200,
-                        color: AppColors.slate,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         child: const Icon(Icons.image_not_supported, size: 64),
                       ),
                     ),

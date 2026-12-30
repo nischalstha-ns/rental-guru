@@ -568,7 +568,10 @@ class _InviteCard extends StatelessWidget {
     final status = invite.displayStatus;
     final (chipColor, chipIcon) = switch (status) {
       'accepted' => (AppColors.green, Icons.check_circle_outline),
-      'revoked' => (AppColors.slate, Icons.cancel_outlined),
+      'revoked' => (
+          Theme.of(context).colorScheme.onSurfaceVariant,
+          Icons.cancel_outlined
+        ),
       'expired' => (AppColors.red, Icons.timer_off_outlined),
       _ => (AppColors.amber, Icons.hourglass_top_outlined),
     };
@@ -723,7 +726,9 @@ class _EmptyCard extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            Icon(icon, size: 44, color: AppColors.slate),
+            Icon(icon,
+                size: 44,
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(height: 12),
             Text(title, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 6),

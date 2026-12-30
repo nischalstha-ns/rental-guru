@@ -72,7 +72,7 @@ class ApplicationCard extends StatelessWidget {
         statusColor = theme.colorScheme.errorContainer;
         break;
       default:
-        statusColor = AppColors.border;
+        statusColor = Theme.of(context).colorScheme.outline;
     }
     return Card(
       margin: const EdgeInsets.all(8),

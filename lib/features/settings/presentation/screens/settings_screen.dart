@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/route_names.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../app/theme/theme_mode_provider.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
@@ -88,12 +89,26 @@ class SettingsScreen extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.brightness_6_outlined),
           title: const Text('Appearance'),
-          subtitle: Text(Theme.of(context).brightness == Brightness.dark
-              ? 'Dark (follows your device)'
-              : 'Light (follows your device)'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => _infoDialog(context, 'Appearance',
-              'Rent Guru follows your device light/dark setting. Change it in your device or browser settings.'),
+          subtitle: Text(
+              '${ref.watch(themeModeProvider).label} mode — saved on this device'),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: SegmentedButton<ThemeMode>(
+            segments: [
+              for (final m in ThemeMode.values)
+                ButtonSegment(
+                    value: m,
+                    icon: Icon(m.icon, size: 18),
+                    label: Text(m.label)),
+            ],
+            selected: {ref.watch(themeModeProvider)},
+            onSelectionChanged: (sel) {
+              ref.read(themeModeProvider.notifier).set(sel.first);
+              AppToast.success('${sel.first.label} mode is on.',
+                  title: 'Appearance updated');
+            },
+          ),
         ),
         ListTile(
           leading: const Icon(Icons.help_outline),

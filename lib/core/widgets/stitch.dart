@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 
 import '../../app/router/route_names.dart';
 import '../../app/theme/app_theme.dart';
+import '../../app/theme/theme_mode_provider.dart';
 import '../services/supabase_service.dart';
 import '../utils/error_mapper.dart';
 import 'app_toast.dart';
@@ -46,7 +47,9 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? _for(label);
+    final base = color ?? _for(label);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final c = dark ? Color.lerp(base, Colors.white, 0.45)! : base;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -92,9 +95,10 @@ class KpiCard extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(9),
                     decoration: BoxDecoration(
-                        color: AppColors.navy.withValues(alpha: 0.08),
+                        color: t.colorScheme.primaryContainer,
                         borderRadius: BorderRadius.circular(10)),
-                    child: Icon(icon, color: AppColors.navy, size: 20),
+                    child: Icon(icon,
+                        color: t.colorScheme.onPrimaryContainer, size: 20),
                   ),
                   const SizedBox(width: 8),
                   if (trend != null)
@@ -103,13 +107,17 @@ class KpiCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                          color: (positive ? AppColors.green : AppColors.red)
+                          color: (positive
+                                  ? t.colorScheme.secondary
+                                  : t.colorScheme.error)
                               .withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(999)),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(positive ? Icons.trending_up : Icons.trending_down,
                             size: 13,
-                            color: positive ? AppColors.green : AppColors.red),
+                            color: positive
+                                ? t.colorScheme.secondary
+                                : t.colorScheme.error),
                         const SizedBox(width: 3),
                         Flexible(
                             child: Text(trend!,
@@ -119,8 +127,8 @@ class KpiCard extends StatelessWidget {
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
                                     color: positive
-                                        ? AppColors.green
-                                        : AppColors.red))),
+                                        ? t.colorScheme.secondary
+                                        : t.colorScheme.error))),
                       ]),
                     )),
                 ]),
@@ -134,7 +142,7 @@ class KpiCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: t.textTheme.bodySmall
-                        ?.copyWith(color: AppColors.slate)),
+                        ?.copyWith(color: t.colorScheme.onSurfaceVariant)),
               ]),
         ),
       ),
@@ -232,7 +240,9 @@ class Wordmark extends StatelessWidget {
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.2,
-                    color: onDark ? Colors.white : AppColors.ink))),
+                    color: onDark
+                        ? Colors.white
+                        : Theme.of(context).colorScheme.onSurface))),
       ],
     ]);
   }
@@ -427,12 +437,13 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   Widget _header({required bool compact}) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       height: 64,
       padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 24),
-      decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(bottom: BorderSide(color: AppColors.border))),
+      decoration: BoxDecoration(
+          color: cs.surface,
+          border: Border(bottom: BorderSide(color: cs.outlineVariant))),
       child: Row(children: [
         // Flexible search: shrinks instead of overflowing narrow widths.
         Flexible(
@@ -445,7 +456,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 isDense: true,
                 hintText: 'Search properties…',
                 prefixIcon:
-                    const Icon(Icons.search, size: 19, color: AppColors.slate),
+                    Icon(Icons.search, size: 19, color: cs.onSurfaceVariant),
                 suffixIcon: _searchCtrl.text.isEmpty
                     ? null
                     : IconButton(
@@ -455,7 +466,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           setState(() {});
                         },
                       ),
-                fillColor: AppColors.bg,
+                fillColor: cs.surfaceContainerLow,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               ),
@@ -465,20 +476,20 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         ),
         const Spacer(),
+        const ThemeModeMenuButton(),
         IconButton(
           tooltip: 'Notifications',
-          icon:
-              const Icon(Icons.notifications_outlined, color: AppColors.slate),
+          icon: Icon(Icons.notifications_outlined, color: cs.onSurfaceVariant),
           onPressed: () => context.go(RouteName.notifications),
         ),
         const SizedBox(width: 8),
         InkWell(
           borderRadius: BorderRadius.circular(999),
           onTap: () => context.go(RouteName.profile),
-          child: const CircleAvatar(
+          child: CircleAvatar(
             radius: 17,
-            backgroundColor: AppColors.navy,
-            child: Icon(Icons.person, size: 18, color: Colors.white),
+            backgroundColor: cs.primary,
+            child: Icon(Icons.person, size: 18, color: cs.onPrimary),
           ),
         ),
       ]),
@@ -523,10 +534,12 @@ class _AppShellState extends ConsumerState<AppShell> {
       body: Row(children: [
         Container(
           width: rail ? 76 : 248,
-          decoration: const BoxDecoration(
-              border: Border(right: BorderSide(color: AppColors.border))),
+          decoration: BoxDecoration(
+              border: Border(
+                  right: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant))),
           child: Material(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.surface,
               child: Column(children: [
                 Padding(
                     padding: EdgeInsets.fromLTRB(
@@ -544,7 +557,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                           padding: const EdgeInsets.only(bottom: 4),
                           child: Material(
                             color: _active(n)
-                                ? AppColors.navy.withValues(alpha: 0.08)
+                                ? Theme.of(context)
+                                    .colorScheme
+                                    .primaryContainer
+                                    .withValues(alpha: 0.55)
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(10),
                             child: rail
@@ -553,8 +569,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                                     icon: Icon(n.icon,
                                         size: 21,
                                         color: _active(n)
-                                            ? AppColors.navy
-                                            : AppColors.slate),
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                            : Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant),
                                     onPressed: () => context.go(n.route),
                                   )
                                 : ListTile(
@@ -565,8 +585,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                                     leading: Icon(n.icon,
                                         size: 20,
                                         color: _active(n)
-                                            ? AppColors.navy
-                                            : AppColors.slate),
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                            : Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant),
                                     title: Text(n.label,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -576,8 +600,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                                                 ? FontWeight.w700
                                                 : FontWeight.w500,
                                             color: _active(n)
-                                                ? AppColors.navy
-                                                : AppColors.slate)),
+                                                ? Theme.of(context)
+                                                    .colorScheme
+                                                    .primary
+                                                : Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurfaceVariant)),
                                     onTap: () => context.go(n.route),
                                   ),
                           ),
@@ -589,17 +617,23 @@ class _AppShellState extends ConsumerState<AppShell> {
                 if (rail)
                   IconButton(
                     tooltip: 'Sign out',
-                    icon: const Icon(Icons.logout,
-                        size: 20, color: AppColors.slate),
+                    icon: Icon(Icons.logout,
+                        size: 20,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                     onPressed: _signOut,
                   )
                 else
                   ListTile(
                     dense: true,
-                    leading: const Icon(Icons.logout,
-                        size: 20, color: AppColors.slate),
-                    title: const Text('Sign out',
-                        style: TextStyle(fontSize: 14, color: AppColors.slate)),
+                    leading: Icon(Icons.logout,
+                        size: 20,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    title: Text('Sign out',
+                        style: TextStyle(
+                            fontSize: 14,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant)),
                     onTap: _signOut,
                   ),
                 const SizedBox(height: 12),
