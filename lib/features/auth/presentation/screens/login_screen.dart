@@ -175,7 +175,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Wordmark(),
+                    const Wordmark(onDark: true),
                     const SizedBox(height: 32),
                     Text('Find home.\nManage rent.\nLive easy.',
                         style: theme.textTheme.displaySmall

@@ -193,25 +193,28 @@ const adminNav = <NavItem>[
 ];
 
 class Wordmark extends StatelessWidget {
-  const Wordmark({super.key, this.compact = false});
+  const Wordmark({super.key, this.compact = false, this.onDark = false});
   final bool compact;
+  final bool onDark;
   @override
   Widget build(BuildContext context) {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-            color: AppColors.navy, borderRadius: BorderRadius.circular(10)),
-        child: const Icon(Icons.home_rounded, color: Colors.white, size: 20),
+            color: onDark ? Colors.white : AppColors.navy,
+            borderRadius: BorderRadius.circular(10)),
+        child: Icon(Icons.home_rounded,
+                color: onDark ? AppColors.navy : Colors.white, size: 20),
       ),
       if (!compact) ...[
         const SizedBox(width: 10),
-        const Text('RENTGURU',
+        Text('RENTGURU',
             style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 1.2,
-                color: AppColors.ink)),
+                color: onDark ? Colors.white : AppColors.ink)),
       ],
     ]);
   }
