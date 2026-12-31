@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     hide AuthException, AuthState;
 
 import '../../../../app/router/route_names.dart';
+import '../../../../core/codes/user_code.dart';
 import '../../../../core/config/environment_config.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/errors/result.dart';
@@ -29,6 +30,7 @@ class AuthState {
   final String? verificationStatus;
   final String? accountStatus;
   final String? profileError;
+  final String? userCode;
   final bool isPasswordRecovery;
 
   const AuthState({
@@ -37,6 +39,7 @@ class AuthState {
     this.verificationStatus,
     this.accountStatus,
     this.profileError,
+    this.userCode,
     this.isPasswordRecovery = false,
   });
 
@@ -105,6 +108,9 @@ AuthState _stateFromProfile(
     verificationStatus:
         profile['verification_status'] as String? ?? 'not_submitted',
     accountStatus: profile['account_status'] as String? ?? 'active',
+    userCode: UserCode.forUser(user.id,
+        role: role is String ? role : 'tenant',
+        stored: profile['user_code'] as String?),
     profileError: profileError,
     isPasswordRecovery: isPasswordRecovery,
   );

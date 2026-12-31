@@ -146,6 +146,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           !['property_manager', 'admin'].contains(authState.role)) {
         return authState.homeRoute;
       }
+      // Tenant-only area: landlords/managers land on their own console,
+      // never the tenant (Stitch) dashboard.
+      const tenantOnly = [
+        RouteName.dashboard,
+        RouteName.myApplications,
+        RouteName.applicationForm,
+        RouteName.paymentHistory,
+        RouteName.createMaintenance,
+      ];
+      if (tenantOnly.contains(loc) &&
+          !['tenant', 'admin'].contains(authState.role)) {
+        return authState.homeRoute;
+      }
+      // Manage/reports stay reachable for tenants (own bills/receipts);
+      // RLS scopes every row to the signed-in user.
       return null;
     },
     routes: [

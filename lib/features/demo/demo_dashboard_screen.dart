@@ -7,6 +7,7 @@ import '../../app/theme/app_theme.dart';
 import '../../app/theme/theme_mode_provider.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/stitch.dart';
+import '../dashboard/landlord_owner_console.dart';
 import '../dashboard/tenant_smart_dashboard.dart';
 
 /// Safe, read-only demo dashboards.
@@ -136,6 +137,60 @@ class DemoDashboardScreen extends StatelessWidget {
                         leaseTerm: '12 Months (Fixed)',
                         leaseEnds: 'Dec 31',
                       ),
+                    ),
+                    const SizedBox(height: 24),
+                  ] else if (role == DemoRole.landlord) ...[
+                    // Owner Console sample — distinct from tenant UI:
+                    // tenant codes, pricing control, suspend/activate.
+                    const LandlordOwnerConsole(
+                      sample: true,
+                      ownerName: 'Demo Landlord',
+                      ownerCode: 'RG-L-DEMO42',
+                      collected: 124000,
+                      pendingAmount: 14500,
+                      pendingCount: 1,
+                      openRepairs: 2,
+                      tenants: [
+                        OwnerTenantRow(
+                            name: 'Asha Sharma',
+                            code: 'RG-T-ASHA42',
+                            propertyTitle: 'Sunrise 2BHK, Baneshwor',
+                            propertyCode: 'RG-P-SUN284',
+                            rent: 28000),
+                        OwnerTenantRow(
+                            name: 'Bikash Rai',
+                            code: 'RG-T-BIKA77',
+                            propertyTitle: 'Garden View Flat, Jhamsikhel',
+                            propertyCode: 'RG-P-GAR391',
+                            rent: 35000),
+                        OwnerTenantRow(
+                            name: 'Sita KC',
+                            code: 'RG-T-SITA19',
+                            propertyTitle: 'Cozy Studio, Thamel',
+                            propertyCode: 'RG-P-STU562',
+                            rent: 14500,
+                            accountStatus: 'suspended'),
+                      ],
+                      properties: [
+                        OwnerPropertyRow(
+                            title: 'Sunrise 2BHK, Baneshwor',
+                            code: 'RG-P-SUN284',
+                            rent: 28000,
+                            deposit: 56000,
+                            occupied: true),
+                        OwnerPropertyRow(
+                            title: 'Garden View Flat, Jhamsikhel',
+                            code: 'RG-P-GAR391',
+                            rent: 35000,
+                            deposit: 70000,
+                            occupied: true),
+                        OwnerPropertyRow(
+                            title: 'Cozy Studio, Thamel',
+                            code: 'RG-P-STU562',
+                            rent: 14500,
+                            deposit: 29000,
+                            occupied: false),
+                      ],
                     ),
                     const SizedBox(height: 24),
                   ] else ...[

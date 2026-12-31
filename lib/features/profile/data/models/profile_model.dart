@@ -1,3 +1,5 @@
+import '../../../../core/codes/user_code.dart';
+
 class ProfileModel {
   final String id;
   final String fullName;
@@ -6,6 +8,7 @@ class ProfileModel {
   final String role;
   final String verificationStatus;
   final String accountStatus;
+  final String? userCode;
   final DateTime createdAt;
   final DateTime updatedAt;
   const ProfileModel(
@@ -16,6 +19,7 @@ class ProfileModel {
       required this.role,
       required this.verificationStatus,
       required this.accountStatus,
+      this.userCode,
       required this.createdAt,
       required this.updatedAt});
   factory ProfileModel.fromJson(Map<String, dynamic> j) => ProfileModel(
@@ -26,6 +30,7 @@ class ProfileModel {
         role: j['role'] as String,
         verificationStatus: j['verification_status'] as String,
         accountStatus: j['account_status'] as String,
+        userCode: j['user_code'] as String?,
         createdAt: DateTime.parse(j['created_at'] as String),
         updatedAt: DateTime.parse(j['updated_at'] as String),
       );
@@ -37,7 +42,13 @@ class ProfileModel {
         'role': role,
         'verification_status': verificationStatus,
         'account_status': accountStatus,
+        'user_code': userCode,
         'created_at': createdAt.toIso8601String(),
         'updated_at': updatedAt.toIso8601String()
       };
+}
+
+/// Display code (stored value, or stable derived code pre-migration).
+extension ProfileCode on ProfileModel {
+  String get displayCode => UserCode.forUser(id, role: role, stored: userCode);
 }

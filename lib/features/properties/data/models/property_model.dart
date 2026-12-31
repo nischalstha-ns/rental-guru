@@ -1,3 +1,5 @@
+import '../../../../core/codes/user_code.dart';
+
 class PropertyModel {
   final String id;
   final String landlordId;
@@ -20,6 +22,7 @@ class PropertyModel {
   final String availabilityStatus;
   final String verificationStatus;
   final String? rejectionReason;
+  final String? propertyCode;
   final DateTime createdAt;
   final DateTime updatedAt;
   const PropertyModel(
@@ -44,6 +47,7 @@ class PropertyModel {
       required this.availabilityStatus,
       required this.verificationStatus,
       this.rejectionReason,
+      this.propertyCode,
       required this.createdAt,
       required this.updatedAt});
   factory PropertyModel.fromJson(Map<String, dynamic> j) => PropertyModel(
@@ -68,6 +72,7 @@ class PropertyModel {
         availabilityStatus: j['availability_status'] as String,
         verificationStatus: j['verification_status'] as String,
         rejectionReason: j['rejection_reason'] as String?,
+        propertyCode: j['property_code'] as String?,
         createdAt: DateTime.parse(j['created_at']),
         updatedAt: DateTime.parse(j['updated_at']),
       );
@@ -93,6 +98,7 @@ class PropertyModel {
         'availability_status': availabilityStatus,
         'verification_status': verificationStatus,
         'rejection_reason': rejectionReason,
+        'property_code': propertyCode,
         'created_at': createdAt.toIso8601String(),
         'updated_at': updatedAt.toIso8601String(),
       };
@@ -114,7 +120,8 @@ class PropertyModel {
       String? furnishingStatus,
       String? availabilityStatus,
       String? verificationStatus,
-      String? rejectionReason}) {
+      String? rejectionReason,
+      String? propertyCode}) {
     return PropertyModel(
       id: id,
       landlordId: landlordId,
@@ -137,10 +144,14 @@ class PropertyModel {
       availabilityStatus: availabilityStatus ?? this.availabilityStatus,
       verificationStatus: verificationStatus ?? this.verificationStatus,
       rejectionReason: rejectionReason ?? this.rejectionReason,
+      propertyCode: propertyCode ?? this.propertyCode,
       createdAt: createdAt,
       updatedAt: updatedAt,
     );
   }
 
   String? get address => addressLine;
+
+  /// Display code (stored value, or stable derived code pre-migration).
+  String get displayCode => UserCode.forProperty(id, stored: propertyCode);
 }

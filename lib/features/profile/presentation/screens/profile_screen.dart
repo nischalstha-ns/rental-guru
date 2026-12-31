@@ -3,6 +3,7 @@ import '../../../../app/theme/app_theme.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/route_names.dart';
+import '../../../../core/codes/user_code.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 import '../../../../core/utils/error_mapper.dart';
@@ -64,6 +65,17 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 8),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.qr_code_2),
+                title: const Text('My unique code'),
+                subtitle:
+                    Text('Share this code so your landlord can connect you.\n'
+                        '${d.userCode ?? ''}'),
+                isThreeLine: true,
+                trailing: d.userCode == null ? null : CodeChip(d.userCode!),
+              ),
+            ),
             ListTile(
                 leading: const Icon(Icons.edit_outlined),
                 title: const Text('Edit Profile'),

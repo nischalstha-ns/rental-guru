@@ -248,6 +248,72 @@ const adminNav = <NavItem>[
   NavItem('Settings', Icons.settings_outlined, RouteName.settings),
 ];
 
+/// Landlord (property owner) navigation — owner tools, not tenant pages.
+const landlordNav = <NavItem>[
+  NavItem('Owner Home', Icons.dashboard_outlined, RouteName.landlordDashboard,
+      matchPrefix: '/landlord/dashboard'),
+  NavItem('My Properties', Icons.home_work_outlined, RouteName.myProperties,
+      matchPrefix: '/landlord/properties'),
+  NavItem('Tenants', Icons.people_outline, RouteName.tenantList,
+      matchPrefix: '/landlord/tenants'),
+  NavItem('Rent & Pricing', Icons.payments_outlined, RouteName.paymentTracking,
+      matchPrefix: '/landlord/payments'),
+  NavItem(
+      'Applications', Icons.assignment_outlined, RouteName.landlordApplications,
+      matchPrefix: '/landlord/applications'),
+  NavItem('Leases', Icons.description_outlined, RouteName.leaseManagement,
+      matchPrefix: '/landlord/leases'),
+  NavItem('Repairs', Icons.build_outlined, RouteName.maintenanceManagement,
+      matchPrefix: '/landlord/maintenance'),
+  NavItem('Manage', Icons.apartment_outlined, RouteName.ecosystem),
+  NavItem('Reports', Icons.bar_chart_outlined, RouteName.reports),
+  NavItem('Alerts', Icons.notifications_outlined, RouteName.notifications),
+  NavItem('Messages', Icons.chat_bubble_outline, RouteName.messages),
+  NavItem('Profile', Icons.person_outline, RouteName.profile),
+  NavItem('Settings', Icons.settings_outlined, RouteName.settings),
+];
+
+/// Property-manager navigation — assigned properties only, no pricing.
+const managerNav = <NavItem>[
+  NavItem('Manager Home', Icons.dashboard_outlined, RouteName.managerDashboard,
+      matchPrefix: '/manager/dashboard'),
+  NavItem(
+      'Assigned Homes', Icons.home_work_outlined, RouteName.assignedProperties,
+      matchPrefix: '/manager/properties'),
+  NavItem('Tenants', Icons.people_outline, RouteName.managerTenantManagement,
+      matchPrefix: '/manager/tenants'),
+  NavItem('Applications', Icons.assignment_outlined,
+      RouteName.managerApplicationManagement,
+      matchPrefix: '/manager/applications'),
+  NavItem(
+      'Leases', Icons.description_outlined, RouteName.managerLeaseManagement,
+      matchPrefix: '/manager/leases'),
+  NavItem('Payments', Icons.payments_outlined, RouteName.managerPaymentTracking,
+      matchPrefix: '/manager/payments'),
+  NavItem(
+      'Repairs', Icons.build_outlined, RouteName.managerMaintenanceManagement),
+  NavItem('Alerts', Icons.notifications_outlined, RouteName.notifications),
+  NavItem('Messages', Icons.chat_bubble_outline, RouteName.messages),
+  NavItem('Profile', Icons.person_outline, RouteName.profile),
+  NavItem('Settings', Icons.settings_outlined, RouteName.settings),
+];
+
+/// Navigation for [role]; demo routes map to their demo role so the demo
+/// landlord never sees the tenant shell.
+List<NavItem> navForRole(String? role, String location) {
+  if (location == RouteName.demoLandlord) return landlordNav;
+  if (location == RouteName.demoAdmin || location.startsWith('/admin')) {
+    return adminNav;
+  }
+  if (location == RouteName.demoTenant) return shellNav;
+  return switch (role) {
+    'landlord' => landlordNav,
+    'property_manager' => managerNav,
+    'admin' => adminNav,
+    _ => shellNav,
+  };
+}
+
 class Wordmark extends StatelessWidget {
   const Wordmark({super.key, this.compact = false, this.onDark = false});
   final bool compact;
@@ -558,13 +624,21 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = widget.location.startsWith('/admin');
-    final items = isAdmin ? adminNav : shellNav;
+    final role = ref.watch(authStateProvider).valueOrNull?.role;
+    final isAdmin = widget.location.startsWith('/admin') ||
+        widget.location == RouteName.demoAdmin;
+    final items = navForRole(role, widget.location);
     final width = MediaQuery.sizeOf(context).width;
     // Breakpoints: >=1024 full sidebar, 720-1023 icon rail, <720 bottom nav.
     if (width < 720) {
-      // Tenant (Smart Rent design): Home / Properties / Alerts / Profile.
+      // Role-wise mobile bottom nav. Tenant (Smart Rent design):
+      // Home / Properties / Alerts / Profile. Landlord (owner):
+      // Owner Home / Properties / Tenants / Rent. Manager similar.
+      final isLandlordShell = items == landlordNav;
+      final isManagerShell = items == managerNav;
       final tenantMobile = !isAdmin &&
+          !isLandlordShell &&
+          !isManagerShell &&
           (widget.location == RouteName.dashboard ||
               widget.location == RouteName.demoTenant ||
               widget.location.startsWith('/properties') ||
@@ -595,16 +669,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                   icon: Icon(n.icon,
                       color: Theme.of(context).colorScheme.onSurfaceVariant),
                   selectedIcon: Icon(n.icon,
-                      color:
-                          Theme.of(context).colorScheme.onPrimaryContainer),
+                      color: Theme.of(context).colorScheme.onPrimaryContainer),
                   label: ref.watch(appLanguageProvider).t(n.label)),
             if (!tenantMobile)
               NavigationDestination(
                   icon: Icon(Icons.more_horiz,
                       color: Theme.of(context).colorScheme.onSurfaceVariant),
                   selectedIcon: Icon(Icons.more_horiz,
-                      color:
-                          Theme.of(context).colorScheme.onPrimaryContainer),
+                      color: Theme.of(context).colorScheme.onPrimaryContainer),
                   label: ref.watch(appLanguageProvider).t('More')),
           ],
           onDestinationSelected: (i) {

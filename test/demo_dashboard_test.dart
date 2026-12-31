@@ -53,7 +53,10 @@ void main() {
     await tester.tap(find.text('Landlord demo'));
     await tester.pumpAndSettle();
     expect(find.text('Namaste, Demo Landlord'), findsOneWidget);
-    expect(find.text('Rs. 1,24,000'), findsOneWidget);
+    expect(find.text('Owner Console'), findsOneWidget);
+    expect(find.text('Rs 1,24,000'), findsOneWidget);
+    expect(find.textContaining('RG-T-ASHA42'), findsWidgets);
+    expect(find.text('Pay Rent'), findsNothing);
 
     await tester.tap(find.text('Admin demo'));
     await tester.pumpAndSettle();

@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../../../../app/router/route_names.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/auth_scope.dart';
+import '../../../../core/codes/user_code.dart';
 import '../../../../core/config/environment_config.dart';
 import '../../../../core/services/supabase_service.dart';
 import '../../../../core/utils/error_mapper.dart';
@@ -691,7 +692,8 @@ class _ApprovedTenantCard extends StatelessWidget {
         leading: const CircleAvatar(child: Icon(Icons.person)),
         title: Text(tenantName),
         subtitle: Text('$propertyTitle\n'
-            'Approved · applied ${_date(application.createdAt)}'),
+            'Approved · applied ${_date(application.createdAt)}\n'
+            'Tenant code ${UserCode.forUser(application.tenantId, role: 'tenant')}'),
         isThreeLine: true,
         trailing: IconButton(
           tooltip: 'Message tenant',
