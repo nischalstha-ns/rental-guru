@@ -22,13 +22,15 @@ class ManagerDashboardScreen extends StatelessWidget {
               : con.maxWidth >= 560
                   ? 2
                   : 1;
-          return GridView.count(
-              crossAxisCount: cols,
+          return GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 14,
-              mainAxisSpacing: 14,
-              mainAxisExtent: 150,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 14,
+                mainAxisExtent: 150,
+              ),
               children: [
                 KpiCard(
                     label: 'Browse',

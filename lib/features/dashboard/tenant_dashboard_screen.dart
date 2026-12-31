@@ -155,13 +155,15 @@ class TenantDashboardScreen extends ConsumerWidget {
                 icon: Icons.build_outlined,
                 onTap: () => context.push(RouteName.maintenanceList)),
           ];
-          return GridView.count(
-              crossAxisCount: cols,
+          return GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 14,
-              mainAxisSpacing: 14,
-              mainAxisExtent: 150,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 14,
+                mainAxisExtent: 150,
+              ),
               children: cards);
         }),
       ]),

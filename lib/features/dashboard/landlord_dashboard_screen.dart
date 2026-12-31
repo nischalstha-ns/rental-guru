@@ -108,13 +108,15 @@ class LandlordDashboardScreen extends ConsumerWidget {
                   RouteName.reports
                 ),
               ];
-              return GridView.count(
-                crossAxisCount: cols,
+              return GridView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                mainAxisExtent: 84,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  mainAxisExtent: 84,
+                ),
                 children: [
                   for (final (icon, label, route) in actions)
                     FilledButton.icon(
@@ -135,13 +137,15 @@ class LandlordDashboardScreen extends ConsumerWidget {
                   : con.maxWidth >= 560
                       ? 2
                       : 1;
-              return GridView.count(
-                crossAxisCount: cols,
+              return GridView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 14,
-                mainAxisExtent: 152,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  crossAxisSpacing: 14,
+                  mainAxisSpacing: 14,
+                  mainAxisExtent: 152,
+                ),
                 children: [
                   KpiCard(
                       label: 'My properties — $occupancy',

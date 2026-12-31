@@ -103,13 +103,15 @@ class ReportScreen extends ConsumerWidget {
                   : con.maxWidth >= 560
                       ? 2
                       : 1;
-              return GridView.count(
-                crossAxisCount: cols,
+              return GridView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 14,
-                mainAxisExtent: 152,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  crossAxisSpacing: 14,
+                  mainAxisSpacing: 14,
+                  mainAxisExtent: 152,
+                ),
                 children: [
                   KpiCard(
                       label: 'Collected rent',
