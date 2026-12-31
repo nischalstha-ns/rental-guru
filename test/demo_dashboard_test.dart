@@ -43,7 +43,12 @@ void main() {
     expect(find.text('DEMO'), findsOneWidget);
     expect(find.textContaining('sample data only'), findsOneWidget);
     expect(find.text('Namaste, Demo Tenant'), findsOneWidget);
-    expect(find.text('Sunrise 2BHK Apartment'), findsOneWidget);
+    expect(find.text('NEXT RENT DUE'), findsOneWidget);
+    expect(find.text('05 Days'), findsOneWidget);
+    expect(find.text('Rs. 45,000'), findsOneWidget);
+    expect(find.text('Pay Rent'), findsOneWidget);
+    expect(find.text('Current Bills'), findsOneWidget);
+    expect(find.text('Electricity'), findsOneWidget);
 
     await tester.tap(find.text('Landlord demo'));
     await tester.pumpAndSettle();

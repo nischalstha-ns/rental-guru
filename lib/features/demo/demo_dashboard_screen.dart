@@ -7,6 +7,7 @@ import '../../app/theme/app_theme.dart';
 import '../../app/theme/theme_mode_provider.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/stitch.dart';
+import '../dashboard/tenant_smart_dashboard.dart';
 
 /// Safe, read-only demo dashboards.
 ///
@@ -110,46 +111,75 @@ class DemoDashboardScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  _StatsGrid(role: role),
-                  const SizedBox(height: 20),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final wide = constraints.maxWidth >= 860;
-                      final chart = _PaymentsChart(role: role);
-                      final activity = _ActivityCard(role: role);
-                      if (!wide) {
-                        return Column(children: [
-                          chart,
-                          const SizedBox(height: 16),
-                          activity,
-                        ]);
-                      }
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(flex: 3, child: chart),
-                          const SizedBox(width: 16),
-                          Expanded(flex: 2, child: activity),
+                  if (role == DemoRole.tenant) ...[
+                    TenantSmartDashboard(
+                      data: TenantSmartData(
+                        sample: true,
+                        daysLeft: 5,
+                        rentAmount: 45000,
+                        dueDate: DateTime.now().add(const Duration(days: 5)),
+                        bills: const [
+                          TenantBill('Electricity', 'Meter Reading: 1240 kWh',
+                              1450, Icons.electric_bolt, Color(0xFFD97706)),
+                          TenantBill('Water', 'Fixed monthly rate', 800,
+                              Icons.water_drop, Color(0xFF2563EB)),
+                          TenantBill('Internet', 'Vianet 200 Mbps', 1200,
+                              Icons.wifi, Color(0xFF4F46E5)),
                         ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    role == DemoRole.admin
-                        ? 'Properties awaiting review'
-                        : 'Sample properties',
-                    style: theme.textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 12),
-                  const _PropertyGrid(),
-                  const SizedBox(height: 24),
-                  _PaymentsCard(role: role),
-                  const SizedBox(height: 24),
-                  if (role == DemoRole.admin) ...[
-                    const _AdminSections(),
+                        repairs: const [
+                          TenantRepair('Kitchen Tap Leak', 'Requested recently',
+                              'Pending'),
+                          TenantRepair(
+                              'AC Servicing', 'Finished recently', 'Completed'),
+                        ],
+                        unitLabel: 'Verified Unit #402',
+                        leaseTerm: '12 Months (Fixed)',
+                        leaseEnds: 'Dec 31',
+                      ),
+                    ),
                     const SizedBox(height: 24),
+                  ] else ...[
+                    _StatsGrid(role: role),
+                    const SizedBox(height: 20),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final wide = constraints.maxWidth >= 860;
+                        final chart = _PaymentsChart(role: role);
+                        final activity = _ActivityCard(role: role);
+                        if (!wide) {
+                          return Column(children: [
+                            chart,
+                            const SizedBox(height: 16),
+                            activity,
+                          ]);
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 3, child: chart),
+                            const SizedBox(width: 16),
+                            Expanded(flex: 2, child: activity),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      role == DemoRole.admin
+                          ? 'Properties awaiting review'
+                          : 'Sample properties',
+                      style: theme.textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 12),
+                    const _PropertyGrid(),
+                    const SizedBox(height: 24),
+                    _PaymentsCard(role: role),
+                    const SizedBox(height: 24),
+                    if (role == DemoRole.admin) ...[
+                      const _AdminSections(),
+                      const SizedBox(height: 24),
+                    ],
                   ],
                   OutlinedButton.icon(
                     onPressed: () => _exitDemo(context),

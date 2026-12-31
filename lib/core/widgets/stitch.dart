@@ -563,7 +563,22 @@ class _AppShellState extends ConsumerState<AppShell> {
     final width = MediaQuery.sizeOf(context).width;
     // Breakpoints: >=1024 full sidebar, 720-1023 icon rail, <720 bottom nav.
     if (width < 720) {
-      final primary = items.take(4).toList();
+      // Tenant (Smart Rent design): Home / Properties / Alerts / Profile.
+      final tenantMobile = !isAdmin &&
+          (widget.location == RouteName.dashboard ||
+              widget.location == RouteName.demoTenant ||
+              widget.location.startsWith('/properties') ||
+              widget.location == RouteName.notifications ||
+              widget.location == RouteName.profile);
+      final primary = tenantMobile
+          ? const [
+              NavItem('Home', Icons.home, RouteName.dashboard),
+              NavItem('Properties', Icons.domain, RouteName.propertyListing,
+                  matchPrefix: '/properties'),
+              NavItem('Alerts', Icons.notifications, RouteName.notifications),
+              NavItem('Profile', Icons.person, RouteName.profile),
+            ]
+          : items.take(4).toList();
       final idx = primary.indexWhere(_active);
       return Scaffold(
         body: Column(children: [
@@ -573,15 +588,16 @@ class _AppShellState extends ConsumerState<AppShell> {
           Expanded(child: widget.child),
         ]),
         bottomNavigationBar: NavigationBar(
-          selectedIndex: idx < 0 ? 4 : idx,
+          selectedIndex: idx < 0 ? (tenantMobile ? 0 : 4) : idx,
           destinations: [
             for (final n in primary)
               NavigationDestination(
                   icon: Icon(n.icon),
                   label: ref.watch(appLanguageProvider).t(n.label)),
-            NavigationDestination(
-                icon: const Icon(Icons.more_horiz),
-                label: ref.watch(appLanguageProvider).t('More')),
+            if (!tenantMobile)
+              NavigationDestination(
+                  icon: const Icon(Icons.more_horiz),
+                  label: ref.watch(appLanguageProvider).t('More')),
           ],
           onDestinationSelected: (i) {
             if (i < primary.length) {
