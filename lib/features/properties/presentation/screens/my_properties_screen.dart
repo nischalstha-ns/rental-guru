@@ -95,6 +95,12 @@ class _MyPropertyCard extends ConsumerWidget {
             title: const Text('Edit property'),
             onTap: () => Navigator.pop(sheetContext, 'edit'),
           ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Photos'),
+            subtitle: const Text('Upload photos tenants will see'),
+            onTap: () => Navigator.pop(sheetContext, 'photos'),
+          ),
           if (property.landlordId == SupabaseService.currentUser?.id)
             ListTile(
               leading: const Icon(Icons.badge_outlined),
@@ -121,6 +127,8 @@ class _MyPropertyCard extends ConsumerWidget {
             MaterialPageRoute(
                 builder: (_) => EditPropertyScreen(property: property)));
         ref.invalidate(myPropertiesProvider);
+      case 'photos':
+        context.push('/landlord/properties/${property.id}/images');
       case 'assign-manager':
         context.push(RouteName.assignManager.replaceFirst(':id', property.id));
       case 'delete':

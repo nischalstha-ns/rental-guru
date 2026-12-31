@@ -5,6 +5,8 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../maintenance/domain/providers/maintenance_provider.dart';
 import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../../better/better_repository.dart';
+import '../../../better/better_widgets.dart';
 
 class CreateMaintenanceScreen extends ConsumerStatefulWidget {
   const CreateMaintenanceScreen({super.key});
@@ -21,6 +23,7 @@ class _CreateMaintenanceScreenState
   bool _loading = false;
   String? _error;
   String _selectedPriority = 'medium';
+  List<int>? _photoBytes;
   @override
   void dispose() {
     _descCtrl.dispose();
@@ -34,10 +37,23 @@ class _CreateMaintenanceScreenState
       _loading = true;
       _error = null;
     });
+    String? photoPath;
+    if (_photoBytes != null) {
+      final uploaded = await ref
+          .read(betterRepositoryProvider)
+          .uploadEvidencePhoto('maintenance', _photoBytes!);
+      photoPath = uploaded.fold((l) {
+        context.toastWarning(
+            'Photo could not upload; request will save without it.',
+            title: 'Photo');
+        return null;
+      }, (path) => path);
+    }
     final result = await ref.read(maintenanceRepositoryProvider).create(
         title: _titleCtrl.text.trim(),
         description: _descCtrl.text.trim(),
-        priority: _selectedPriority);
+        priority: _selectedPriority,
+        photoPath: photoPath);
     if (!mounted) return;
     result.fold((l) {
       setState(() {
@@ -104,6 +120,24 @@ class _CreateMaintenanceScreenState
                                   labelText: 'Description',
                                   alignLabelWithHint: true),
                               validator: Validators.nonEmpty),
+                          const SizedBox(height: 16),
+                          OutlinedButton.icon(
+                            onPressed: _loading
+                                ? null
+                                : () async {
+                                    final bytes = await pickPhotoBytes(context,
+                                        title: 'Problem photo');
+                                    if (bytes != null && mounted) {
+                                      setState(() => _photoBytes = bytes);
+                                    }
+                                  },
+                            icon: Icon(_photoBytes == null
+                                ? Icons.add_a_photo_outlined
+                                : Icons.check_circle_outline),
+                            label: Text(_photoBytes == null
+                                ? 'Add photo of the problem (optional)'
+                                : 'Photo selected'),
+                          ),
                           const SizedBox(height: 24),
                           ElevatedButton(
                               onPressed: _loading ? null : _submit,

@@ -6,6 +6,9 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../data/models/property_model.dart';
 import '../../property_search.dart';
+import '../../../better/better_logic.dart';
+import '../../../better/better_repository.dart';
+import '../../../better/better_widgets.dart';
 import '../../../properties/domain/providers/property_provider.dart';
 import './property_detail_screen.dart';
 
@@ -30,6 +33,9 @@ class _PropertyListingScreenState extends ConsumerState<PropertyListingScreen> {
   bool _furnishedOnly = false;
   PropertySort _sort = PropertySort.newest;
   bool _areasView = false;
+  num? _maxRent;
+  AreaCentre? _nearCentre;
+  double? _radiusKm;
 
   @override
   void dispose() {
@@ -46,6 +52,9 @@ class _PropertyListingScreenState extends ConsumerState<PropertyListingScreen> {
         _minBeds = 0;
         _furnishedOnly = false;
         _sort = PropertySort.newest;
+        _maxRent = null;
+        _nearCentre = null;
+        _radiusKm = null;
       });
 
   @override
@@ -67,6 +76,10 @@ class _PropertyListingScreenState extends ConsumerState<PropertyListingScreen> {
       minBeds: _minBeds,
       furnishedOnly: _furnishedOnly,
       sort: _sort,
+      maxRent: _maxRent,
+      nearLat: _nearCentre?.lat,
+      nearLng: _nearCentre?.lng,
+      radiusKm: _radiusKm,
     );
     final filtered = filterAndSortProperties(all, filter);
 
@@ -159,6 +172,40 @@ class _PropertyListingScreenState extends ConsumerState<PropertyListingScreen> {
               onSelected: (v) => setState(() => _furnishedOnly = v),
             ),
             const SizedBox(width: 8),
+            for (final cap in const [10000, 20000, 30000, 50000]) ...[
+              ChoiceChip(
+                label: Text('≤ Rs ${cap ~/ 1000}k'),
+                selected: _maxRent == cap,
+                onSelected: (v) => setState(() => _maxRent = v ? cap : null),
+              ),
+              const SizedBox(width: 8),
+            ],
+            DropdownButton<AreaCentre?>(
+              value: _nearCentre,
+              hint: const Text('Nearby…'),
+              underline: const SizedBox.shrink(),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Anywhere')),
+                for (final centre in areaCentres)
+                  DropdownMenuItem(
+                      value: centre, child: Text('Near ${centre.name}')),
+              ],
+              onChanged: (v) => setState(() {
+                _nearCentre = v;
+                if (v != null && _radiusKm == null) _radiusKm = 5;
+                if (v != null) _sort = PropertySort.nearest;
+              }),
+            ),
+            const SizedBox(width: 8),
+            if (_nearCentre != null)
+              for (final km in const [2.0, 5.0, 10.0, 25.0]) ...[
+                ChoiceChip(
+                  label: Text('${km.toStringAsFixed(0)} km'),
+                  selected: _radiusKm == km,
+                  onSelected: (v) => setState(() => _radiusKm = v ? km : null),
+                ),
+                const SizedBox(width: 8),
+              ],
             DropdownButton<PropertySort>(
               value: _sort,
               underline: const SizedBox.shrink(),
@@ -235,7 +282,8 @@ class _PropertyListingScreenState extends ConsumerState<PropertyListingScreen> {
                               '${filtered.length} home${filtered.length == 1 ? '' : 's'}'
                               ' · ${_sort.label}'),
                         )
-                      : PropertyCard(property: filtered[i - 1]),
+                      : PropertyCard(
+                          property: filtered[i - 1], nearCentre: _nearCentre),
                 ),
               );
             },
@@ -309,11 +357,12 @@ class _PropertyListingScreenState extends ConsumerState<PropertyListingScreen> {
   }
 }
 
-class PropertyCard extends StatelessWidget {
+class PropertyCard extends ConsumerWidget {
   final PropertyModel property;
-  const PropertyCard({super.key, required this.property});
+  final AreaCentre? nearCentre;
+  const PropertyCard({super.key, required this.property, this.nearCentre});
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final description = property.description ?? '';
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -323,17 +372,41 @@ class PropertyCard extends StatelessWidget {
             MaterialPageRoute(
                 builder: (_) => PropertyDetailScreen(propertyId: property.id))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Image.asset(
-            'assets/images/sample_house.jpg',
-            height: 150,
-            width: double.infinity,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => Container(
+          Builder(builder: (context) {
+            final photos =
+                ref.watch(propertyPhotosProvider(property.id)).valueOrNull ??
+                    const [];
+            final primary = photos.isEmpty
+                ? null
+                : (photos.where((p) => p.isPrimary).firstOrNull ??
+                    photos.first);
+            if (primary == null) {
+              return Image.asset(
+                'assets/images/sample_house.jpg',
+                height: 150,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  height: 150,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  child: const Icon(Icons.image_not_supported, size: 48),
+                ),
+              );
+            }
+            return Image.network(
+              ref
+                  .read(betterRepositoryProvider)
+                  .publicImageUrl(primary.filePath),
               height: 150,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              child: const Icon(Icons.image_not_supported, size: 48),
-            ),
-          ),
+              width: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                height: 150,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                child: const Icon(Icons.broken_image_outlined, size: 48),
+              ),
+            );
+          }),
           Padding(
             padding: const EdgeInsets.all(12),
             child:
@@ -378,10 +451,18 @@ class PropertyCard extends StatelessWidget {
                 const SizedBox(width: 4),
                 Expanded(
                     child: Text(
-                        '${property.city ?? ''}, ${property.province ?? property.district ?? ''}',
+                        '${property.city ?? ''}, ${property.province ?? property.district ?? ''}'
+                        '${distanceLabel(property, nearCentre) == null ? '' : ' · ${distanceLabel(property, nearCentre)}'}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall)),
+                if (mapLink(property) != null)
+                  TextButton.icon(
+                    onPressed: () => openOrCopyLink(context, mapLink(property)!,
+                        label: 'Map'),
+                    icon: const Icon(Icons.map_outlined, size: 16),
+                    label: const Text('Map'),
+                  ),
               ]),
             ]),
           ),
@@ -396,4 +477,8 @@ class PropertyCard extends StatelessWidget {
       label: Text(label, style: Theme.of(ctx).textTheme.labelSmall),
     );
   }
+}
+
+extension _FirstOrNull<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
 }

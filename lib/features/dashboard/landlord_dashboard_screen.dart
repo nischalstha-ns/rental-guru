@@ -14,6 +14,7 @@ import '../maintenance/domain/providers/maintenance_provider.dart';
 import '../payments/domain/providers/payment_provider.dart';
 import '../properties/domain/providers/property_provider.dart';
 import 'landlord_owner_console.dart';
+import '../better/better_logic.dart';
 
 /// Tenant profile facts the landlord may see for their own tenants
 /// (RLS `can_view_profile` allows lease-related profiles).
@@ -26,7 +27,7 @@ final landlordTenantProfilesProvider =
   try {
     final data = await SupabaseService.client
         .from('profiles')
-        .select('id, full_name, role, account_status, user_code')
+        .select('id, full_name, role, account_status, user_code, phone')
         .inFilter('id', ids);
     return {
       for (final row in data as List)
@@ -37,7 +38,7 @@ final landlordTenantProfilesProvider =
     try {
       final data = await SupabaseService.client
           .from('profiles')
-          .select('id, full_name, role, account_status')
+          .select('id, full_name, role, account_status, phone')
           .inFilter('id', ids);
       return {
         for (final row in data as List)
@@ -93,6 +94,7 @@ class LandlordDashboardScreen extends ConsumerWidget {
           leaseId: l.id,
           tenantId: l.tenantId,
           propertyId: l.propertyId,
+          phone: profiles[l.tenantId]?['phone'] as String?,
         ),
     ];
     final occupiedIds = leaseList
@@ -167,6 +169,24 @@ class LandlordDashboardScreen extends ConsumerWidget {
                   onOpenPayments: () => context.push(RouteName.paymentTracking),
                   onOpenRepairs: () =>
                       context.push(RouteName.maintenanceManagement),
+                  incomeTotals: monthlyPaidTotals(pays),
+                  overdue: [
+                    for (final pay in overduePayments(pays))
+                      OwnerOverdueRow(
+                        tenantName: tenants
+                                .where((t) => t.tenantId == pay.tenantId)
+                                .firstOrNull
+                                ?.name ??
+                            'Tenant',
+                        amount: pay.amount,
+                        dueDate: pay.dueDate,
+                        phone: profiles[pay.tenantId]?['phone'] as String?,
+                        propertyTitle: tenants
+                            .where((t) => t.tenantId == pay.tenantId)
+                            .firstOrNull
+                            ?.propertyTitle,
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -427,4 +447,8 @@ class LandlordDashboardScreen extends ConsumerWidget {
           title: 'Could not update pricing');
     }
   }
+}
+
+extension _FirstOrNull<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
 }

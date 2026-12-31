@@ -88,8 +88,15 @@ class UtilityBill {
       landlordId,
       utilityType,
       status; // electricity|water|internet|gas|waste|other ; unpaid|paid|partial
-  final String? propertyId, roomUnitId, leaseId, tenantId, periodLabel, note;
+  final String? propertyId,
+      roomUnitId,
+      leaseId,
+      tenantId,
+      periodLabel,
+      note,
+      meterPhotoPath;
   final num units, ratePerUnit, fixedCharge, amountPaid;
+  final num? previousReading, currentReading;
   final DateTime? dueDate, paidAt;
   const UtilityBill(
       {required this.id,
@@ -107,7 +114,10 @@ class UtilityBill {
       this.amountPaid = 0,
       this.status = 'unpaid',
       this.dueDate,
-      this.paidAt});
+      this.paidAt,
+      this.previousReading,
+      this.currentReading,
+      this.meterPhotoPath});
   num get total => units * ratePerUnit + fixedCharge;
   num get balance => (total - amountPaid).clamp(0, double.infinity);
   bool get isOverdue =>
@@ -131,7 +141,12 @@ class UtilityBill {
       amountPaid: _num(j['amount_paid']),
       status: _str(j['status'], 'unpaid'),
       dueDate: _date(j['due_date']),
-      paidAt: _date(j['paid_at']));
+      paidAt: _date(j['paid_at']),
+      previousReading:
+          j['previous_reading'] == null ? null : _num(j['previous_reading']),
+      currentReading:
+          j['current_reading'] == null ? null : _num(j['current_reading']),
+      meterPhotoPath: _strOrNull(j['meter_photo_path']));
   Map<String, dynamic> toJson() => {
         'id': id,
         'landlord_id': landlordId,
@@ -149,6 +164,9 @@ class UtilityBill {
         'due_date': dueDate?.toIso8601String().split('T').first,
         'paid_at': paidAt?.toIso8601String(),
         'note': note,
+        'previous_reading': previousReading,
+        'current_reading': currentReading,
+        'meter_photo_path': meterPhotoPath,
       };
 }
 

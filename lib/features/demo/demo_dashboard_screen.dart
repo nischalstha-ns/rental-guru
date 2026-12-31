@@ -9,6 +9,8 @@ import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/stitch.dart';
 import '../dashboard/landlord_owner_console.dart';
 import '../dashboard/tenant_smart_dashboard.dart';
+import '../better/better_logic.dart';
+import '../better/better_widgets.dart';
 
 /// Safe, read-only demo dashboards.
 ///
@@ -142,7 +144,7 @@ class DemoDashboardScreen extends StatelessWidget {
                   ] else if (role == DemoRole.landlord) ...[
                     // Owner Console sample — distinct from tenant UI:
                     // tenant codes, pricing control, suspend/activate.
-                    const LandlordOwnerConsole(
+                    LandlordOwnerConsole(
                       sample: true,
                       ownerName: 'Demo Landlord',
                       ownerCode: 'RG-L-DEMO42',
@@ -150,7 +152,7 @@ class DemoDashboardScreen extends StatelessWidget {
                       pendingAmount: 14500,
                       pendingCount: 1,
                       openRepairs: 2,
-                      tenants: [
+                      tenants: const [
                         OwnerTenantRow(
                             name: 'Asha Sharma',
                             code: 'RG-T-ASHA42',
@@ -171,7 +173,29 @@ class DemoDashboardScreen extends StatelessWidget {
                             rent: 14500,
                             accountStatus: 'suspended'),
                       ],
-                      properties: [
+                      incomeTotals: [
+                        for (var i = 5; i >= 0; i--)
+                          MonthTotal(
+                            DateTime(DateTime.now().year,
+                                    DateTime.now().month - i)
+                                .year,
+                            DateTime(DateTime.now().year,
+                                    DateTime.now().month - i)
+                                .month,
+                            [62000, 68000, 71000, 77500, 72000, 124000][5 - i],
+                            3,
+                          ),
+                      ],
+                      overdue: [
+                        OwnerOverdueRow(
+                            tenantName: 'Sita KC',
+                            amount: 14500,
+                            dueDate: DateTime.now()
+                                .subtract(const Duration(days: 6)),
+                            phone: '9812345678',
+                            propertyTitle: 'Cozy Studio, Thamel'),
+                      ],
+                      properties: const [
                         OwnerPropertyRow(
                             title: 'Sunrise 2BHK, Baneshwor',
                             code: 'RG-P-SUN284',
@@ -236,6 +260,8 @@ class DemoDashboardScreen extends StatelessWidget {
                       const SizedBox(height: 24),
                     ],
                   ],
+                  _BetterDemoSection(role: role),
+                  const SizedBox(height: 24),
                   OutlinedButton.icon(
                     onPressed: () => _exitDemo(context),
                     icon: const Icon(Icons.login),
@@ -641,5 +667,171 @@ class _AdminSections extends StatelessWidget {
           ),
       ]),
     );
+  }
+}
+
+/// Sample of the better-features pass, clearly labelled. No writes.
+class _BetterDemoSection extends StatelessWidget {
+  const _BetterDemoSection({required this.role});
+  final DemoRole role;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final now = DateTime.now();
+    void sampleTap() =>
+        AppToast.info('Demo only — sign in to use this with your real data.',
+            title: 'Sample');
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Better features (sample)',
+          style: theme.textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w800)),
+      const SizedBox(height: 4),
+      Text('Today: ${adBsLabel(now)}',
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+      const SizedBox(height: 12),
+      if (role == DemoRole.tenant) ...[
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Pay rent by QR (sample)',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 10, runSpacing: 10, children: [
+                for (final method in ['eSewa QR', 'FonePay QR'])
+                  Container(
+                    width: 132,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      border:
+                          Border.all(color: theme.colorScheme.outlineVariant),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(children: [
+                      const Icon(Icons.qr_code_2, size: 64),
+                      const SizedBox(height: 6),
+                      Text(method,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                      const Text('Landlord QR shows here',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 11)),
+                    ]),
+                  ),
+              ]),
+              const SizedBox(height: 8),
+              const Text('Scan, pay, add reference + screenshot. Rent shows '
+                  'paid only after your landlord confirms.'),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                FilledButton.icon(
+                    onPressed: sampleTap,
+                    icon: const Icon(Icons.payments_outlined),
+                    label: const Text('Pay rent')),
+                OutlinedButton.icon(
+                    onPressed: () => showAgreementDialog(context,
+                        landlordName: 'Demo Landlord',
+                        tenantName: 'Demo Tenant',
+                        propertyTitle: 'Verified Unit #402',
+                        propertyAddress: 'Baneshwor, Kathmandu',
+                        monthlyRent: 45000,
+                        securityDeposit: 90000,
+                        startDate: now,
+                        endDate: now.add(const Duration(days: 365)),
+                        sample: true),
+                    icon: const Icon(Icons.description_outlined),
+                    label: const Text('Agreement + signature')),
+                OutlinedButton.icon(
+                    onPressed: sampleTap,
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: const Text('Receipt download')),
+              ]),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 12),
+        GeneratedAlertsSection(alerts: [
+          GeneratedAlert(
+            id: 'sample-rent',
+            title: 'Rent due soon',
+            body:
+                'Rs 45,000 due ${adBsLabel(now.add(const Duration(days: 5)))}.',
+            route: '/payments',
+            severity: 1,
+          ),
+          const GeneratedAlert(
+            id: 'sample-repair',
+            title: 'Repair in progress',
+            body: 'Kitchen Tap Leak is being worked on.',
+            route: '/maintenance',
+            severity: 2,
+          ),
+        ]),
+      ] else if (role == DemoRole.landlord) ...[
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Owner tools (sample)',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              const Text('Income chart + overdue list are above. WhatsApp '
+                  'reminder opens a ready message to the tenant. '
+                  'Your eSewa/FonePay QR is set in Settings, and '
+                  'meter bills calculate from previous → current '
+                  'reading with a meter photo.'),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                FilledButton.icon(
+                    onPressed: sampleTap,
+                    icon: const Icon(Icons.qr_code_2),
+                    label: const Text('Payment QR settings')),
+                OutlinedButton.icon(
+                    onPressed: sampleTap,
+                    icon: const Icon(Icons.speed_outlined),
+                    label: const Text('Meter reading bill')),
+                OutlinedButton.icon(
+                    onPressed: sampleTap,
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('Property photos')),
+              ]),
+            ]),
+          ),
+        ),
+      ] else ...[
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Admin tools (sample)',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              const Text('Audit log search + CSV export, backup JSON export, '
+                  'and two-factor authentication (authenticator app) '
+                  'in Settings.'),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                FilledButton.icon(
+                    onPressed: sampleTap,
+                    icon: const Icon(Icons.fact_check_outlined),
+                    label: const Text('Audit export')),
+                OutlinedButton.icon(
+                    onPressed: sampleTap,
+                    icon: const Icon(Icons.backup_outlined),
+                    label: const Text('Backup export')),
+                OutlinedButton.icon(
+                    onPressed: sampleTap,
+                    icon: const Icon(Icons.security_outlined),
+                    label: const Text('2FA settings')),
+              ]),
+            ]),
+          ),
+        ),
+      ],
+    ]);
   }
 }

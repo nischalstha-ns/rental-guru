@@ -8,6 +8,8 @@ class PaymentModel {
   final DateTime? paidAt;
   final String paymentStatus;
   final String? transactionReference;
+  final String? paymentMethod;
+  final String? paymentProofPath;
   final DateTime createdAt;
   const PaymentModel(
       {required this.id,
@@ -19,6 +21,8 @@ class PaymentModel {
       this.paidAt,
       required this.paymentStatus,
       this.transactionReference,
+      this.paymentMethod,
+      this.paymentProofPath,
       required this.createdAt});
   factory PaymentModel.fromJson(Map<String, dynamic> j) => PaymentModel(
         id: j['id'] as String,
@@ -30,6 +34,8 @@ class PaymentModel {
         paidAt: j['paid_at'] != null ? DateTime.parse(j['paid_at']) : null,
         paymentStatus: j['payment_status'] as String,
         transactionReference: j['transaction_reference'] as String?,
+        paymentMethod: j['payment_method'] as String?,
+        paymentProofPath: j['payment_proof_path'] as String?,
         createdAt: DateTime.parse(j['created_at'] as String),
       );
   Map<String, dynamic> toJson() => {
@@ -42,6 +48,8 @@ class PaymentModel {
         'paid_at': paidAt?.toIso8601String(),
         'payment_status': paymentStatus,
         'transaction_reference': transactionReference,
+        'payment_method': paymentMethod,
+        'payment_proof_path': paymentProofPath,
         'created_at': createdAt.toIso8601String(),
       };
 }

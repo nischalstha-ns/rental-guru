@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../app/router/route_names.dart';
 import '../../core/widgets/app_toast.dart';
+import '../better/better_logic.dart';
 
 /// Smart Rent Nepal tenant dashboard (Stitch design supplied by owner):
 /// indigo #3525CD/#4F46E5 on #F8F9FF, glass cards, rent countdown,
@@ -58,22 +59,8 @@ String _rs(num v) {
   return 'Rs. $b';
 }
 
-String _date(DateTime? d) => d == null
-    ? 'No due date yet'
-    : 'Due on ${d.day} ${[
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec'
-      ][d.month - 1]}, ${d.year}';
+String _date(DateTime? d) =>
+    d == null ? 'No due date yet' : 'Due ${adBsLabel(d)}';
 
 class _Glass extends StatelessWidget {
   const _Glass(

@@ -8,6 +8,9 @@ import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 import '../../../properties/domain/providers/property_provider.dart';
+import '../../../better/better_logic.dart';
+import '../../../better/better_repository.dart';
+import '../../../better/better_widgets.dart';
 
 class PropertyDetailScreen extends ConsumerStatefulWidget {
   final String propertyId;
@@ -59,17 +62,55 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Image.asset(
-                      'assets/images/sample_house.jpg',
-                      height: 200,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        height: 200,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        child: const Icon(Icons.image_not_supported, size: 64),
-                      ),
-                    ),
+                    Builder(builder: (context) {
+                      final photos =
+                          ref.watch(propertyPhotosProvider(d.id)).valueOrNull ??
+                              const [];
+                      if (photos.isEmpty) {
+                        return Image.asset(
+                          'assets/images/sample_house.jpg',
+                          height: 200,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            height: 200,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                            child:
+                                const Icon(Icons.image_not_supported, size: 64),
+                          ),
+                        );
+                      }
+                      return SizedBox(
+                        height: 220,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: photos.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 10),
+                          itemBuilder: (_, i) => ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.network(
+                              ref
+                                  .read(betterRepositoryProvider)
+                                  .publicImageUrl(photos[i].filePath),
+                              width: 320,
+                              height: 220,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                width: 320,
+                                height: 220,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                                child: const Icon(Icons.broken_image_outlined,
+                                    size: 56),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
                     const SizedBox(height: 16),
                     Text(d.title,
                         style: Theme.of(context).textTheme.headlineSmall),
@@ -103,6 +144,15 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen> {
                       _chip(context, Icons.square_foot,
                           '${d.areaSqFt ?? 0} sqft'),
                     ]),
+                    if (mapLink(d) != null) ...[
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            openOrCopyLink(context, mapLink(d)!, label: 'Map'),
+                        icon: const Icon(Icons.map_outlined),
+                        label: const Text('Open in Maps'),
+                      ),
+                    ],
                     const SizedBox(height: 32),
                     FilledButton(
                       // Route is /applications/new (no :id segment), so pass the

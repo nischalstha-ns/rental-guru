@@ -5,6 +5,8 @@ import '../../app/theme/app_theme.dart';
 import '../../core/codes/user_code.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/stitch.dart';
+import '../better/better_logic.dart';
+import '../better/better_widgets.dart';
 
 /// Owner-console building blocks for the landlord dashboard.
 ///
@@ -29,6 +31,7 @@ class OwnerTenantRow {
     this.leaseId,
     this.tenantId,
     this.propertyId,
+    this.phone,
   });
   final String name;
   final String code;
@@ -40,6 +43,7 @@ class OwnerTenantRow {
   final String? leaseId;
   final String? tenantId;
   final String? propertyId;
+  final String? phone;
   bool get suspended => accountStatus == 'suspended';
 }
 
@@ -58,6 +62,21 @@ class OwnerPropertyRow {
   final num deposit;
   final bool occupied;
   final String? propertyId;
+}
+
+class OwnerOverdueRow {
+  const OwnerOverdueRow({
+    required this.tenantName,
+    required this.amount,
+    required this.dueDate,
+    this.phone,
+    this.propertyTitle,
+  });
+  final String tenantName;
+  final num amount;
+  final DateTime dueDate;
+  final String? phone;
+  final String? propertyTitle;
 }
 
 class LandlordOwnerConsole extends StatelessWidget {
@@ -80,6 +99,8 @@ class LandlordOwnerConsole extends StatelessWidget {
     this.onEditPropertyPrice,
     this.onOpenPayments,
     this.onOpenRepairs,
+    this.incomeTotals = const [],
+    this.overdue = const [],
   });
 
   final String ownerName;
@@ -99,6 +120,8 @@ class LandlordOwnerConsole extends StatelessWidget {
   final void Function(OwnerPropertyRow)? onEditPropertyPrice;
   final VoidCallback? onOpenPayments;
   final VoidCallback? onOpenRepairs;
+  final List<MonthTotal> incomeTotals;
+  final List<OwnerOverdueRow> overdue;
 
   void _sampleTap() => AppToast.info(
       'Demo sample only. Sign in as a landlord to control real tenants '
@@ -222,6 +245,57 @@ class LandlordOwnerConsole extends StatelessWidget {
             ],
           );
         }),
+        if (incomeTotals.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          MonthlyTotalsChart(
+              title: 'Monthly income (paid rent)',
+              totals: incomeTotals,
+              sample: sample),
+        ],
+        if (overdue.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text('Overdue tenants — follow up',
+              style: theme.textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          for (final o in overdue)
+            Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: Icon(Icons.warning_amber_outlined,
+                    color: theme.colorScheme.error),
+                title: Text('${o.tenantName} · ${ownerMoney(o.amount)}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('${o.propertyTitle ?? 'Property'} · due '
+                    '${adBsLabel(o.dueDate)}'),
+                trailing: FilledButton.icon(
+                  onPressed: () {
+                    final link = whatsappLink(
+                        o.phone,
+                        'Namaste ${o.tenantName}, friendly reminder '
+                        'from Rent Guru: rent of '
+                        '${ownerMoney(o.amount)}'
+                        '${o.propertyTitle == null ? '' : ' for ${o.propertyTitle}'} '
+                        'was due ${adBsLabel(o.dueDate)} and is '
+                        'overdue. Please pay and share the '
+                        'reference. Dhanyabad!');
+                    if (sample) {
+                      _sampleTap();
+                    } else if (link == null) {
+                      AppToast.warning(
+                          'No valid mobile number saved for this '
+                          'tenant yet.',
+                          title: 'WhatsApp');
+                    } else {
+                      openOrCopyLink(context, link, label: 'WhatsApp');
+                    }
+                  },
+                  icon: const Icon(Icons.chat_outlined, size: 18),
+                  label: const Text('WhatsApp'),
+                ),
+              ),
+            ),
+        ],
         const SizedBox(height: 22),
         // ---- Tenant control ----
         Row(children: [
@@ -299,6 +373,29 @@ class LandlordOwnerConsole extends StatelessWidget {
                             : () => onEditTenantRent?.call(t),
                         icon: const Icon(Icons.price_change_outlined, size: 18),
                         label: const Text('Set rent / pricing'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          final link = whatsappLink(
+                              t.phone,
+                              'Namaste ${t.name}, friendly reminder '
+                              'from Rent Guru: rent of '
+                              '${ownerMoney(t.rent)} for '
+                              '${t.propertyTitle} is due. Please pay '
+                              'and share the reference. Dhanyabad!');
+                          if (sample) {
+                            _sampleTap();
+                          } else if (link == null) {
+                            AppToast.warning(
+                                'No valid mobile number saved for '
+                                'this tenant yet.',
+                                title: 'WhatsApp');
+                          } else {
+                            openOrCopyLink(context, link, label: 'WhatsApp');
+                          }
+                        },
+                        icon: const Icon(Icons.chat_outlined, size: 18),
+                        label: const Text('WhatsApp'),
                       ),
                       OutlinedButton.icon(
                         onPressed:

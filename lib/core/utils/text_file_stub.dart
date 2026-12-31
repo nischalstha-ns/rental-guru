@@ -7,3 +7,6 @@ Future<bool> downloadTextFile(String filename, String content,
 Future<bool> printHtmlDocument(String html) async => false;
 
 bool get canPrintOrDownload => false;
+
+/// Non-web: no browser to open links in; callers copy instead.
+Future<bool> openExternalUrl(String url) async => false;

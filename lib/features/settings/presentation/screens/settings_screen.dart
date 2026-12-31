@@ -11,6 +11,7 @@ import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/text_scale.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
+import '../../../better/better_widgets.dart';
 import '../../export_data.dart';
 import '../../export_download.dart';
 import '../../notification_prefs.dart';
@@ -396,6 +397,11 @@ class SettingsScreen extends ConsumerWidget {
             onChanged:
                 notif.master ? (v) => notifNotifier.set(update(v)) : null,
           ),
+
+        // ---- Payment QR (landlord) + 2FA --------------------------------
+        if (auth?.role == 'landlord' || auth?.role == 'admin')
+          const PaymentQrSettingsSection(),
+        const TwoFactorSection(),
 
         // ---- Backup ------------------------------------------------------
         _sectionHeader(context, lang.t('Backup & export')),

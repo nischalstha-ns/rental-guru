@@ -5,6 +5,8 @@ import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../payments/domain/providers/payment_provider.dart';
+import '../../../better/better_logic.dart';
+import '../../../better/better_widgets.dart';
 import 'payment_tracking_screen.dart';
 
 /// Tenant payment history: same real payments query as landlord tracking
@@ -40,8 +42,12 @@ class PaymentHistoryScreen extends ConsumerWidget {
                 onRefresh: () async => ref.refresh(paymentListProvider.future),
                 child: ListView.builder(
                     padding: const EdgeInsets.all(8),
-                    itemCount: d.length,
-                    itemBuilder: (_, i) => PaymentCard(payment: d[i])),
+                    itemCount: d.length + 1,
+                    itemBuilder: (_, i) => i == 0
+                        ? MonthlyTotalsChart(
+                            title: 'Rent payment history',
+                            totals: monthlyPaidTotals(d))
+                        : PaymentCard(payment: d[i - 1])),
               ),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorView.fromError(e,

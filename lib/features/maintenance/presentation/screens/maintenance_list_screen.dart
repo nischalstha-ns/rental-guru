@@ -11,6 +11,9 @@ import '../../../../core/utils/error_mapper.dart';
 import '../../data/models/maintenance_request_model.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 import '../../../maintenance/domain/providers/maintenance_provider.dart';
+import '../../../better/better_logic.dart';
+import '../../../better/better_repository.dart';
+import '../../../better/better_widgets.dart';
 
 class MaintenanceListScreen extends ConsumerWidget {
   const MaintenanceListScreen({super.key});
@@ -85,8 +88,25 @@ class MaintenanceCard extends ConsumerWidget {
                 child: Icon(_priorityIcon(request.priority), color: color)),
             title: Text(
                 request.title.isEmpty ? request.description : request.title),
-            subtitle: Text(
-                'Priority: ${request.priority.capitalize()} | Status: ${request.status.replaceAll('_', ' ').capitalize()}'),
+            subtitle:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                  'Priority: ${request.priority.capitalize()} | Status: ${request.status.replaceAll('_', ' ').capitalize()}'),
+              Text('Reported ${adBsLabel(request.createdAt)}'),
+              const SizedBox(height: 6),
+              _StatusSteps(status: request.status),
+              if (request.photoPath != null)
+                TextButton.icon(
+                  onPressed: () => openOrCopyLink(
+                      context,
+                      ref
+                          .read(betterRepositoryProvider)
+                          .publicImageUrl(request.photoPath!),
+                      label: 'Repair photo'),
+                  icon: const Icon(Icons.image_outlined, size: 18),
+                  label: const Text('View photo'),
+                ),
+            ]),
             // Status changes are landlord/manager/admin only; tenants
             // previously got a popup whose update always failed (§3.6).
             trailing: !['landlord', 'property_manager', 'admin']
@@ -133,4 +153,39 @@ class MaintenanceCard extends ConsumerWidget {
 
 extension on String {
   String capitalize() => isEmpty ? this : this[0].toUpperCase() + substring(1);
+}
+
+/// Open → In progress → Completed progress dots (cancelled shown plain).
+class _StatusSteps extends StatelessWidget {
+  const _StatusSteps({required this.status});
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    if (status == 'cancelled') {
+      return const Text('Cancelled',
+          style: TextStyle(fontWeight: FontWeight.w700));
+    }
+    final step = switch (status) {
+      'open' => 0,
+      'in_progress' => 1,
+      'completed' || 'closed' => 2,
+      _ => 0,
+    };
+    const labels = ['Open', 'In progress', 'Completed'];
+    return Row(children: [
+      for (var i = 0; i < labels.length; i++) ...[
+        Icon(
+          i <= step ? Icons.check_circle : Icons.circle_outlined,
+          size: 16,
+          color: i <= step
+              ? Theme.of(context).colorScheme.primary
+              : Theme.of(context).colorScheme.outline,
+        ),
+        const SizedBox(width: 3),
+        Text(labels[i], style: const TextStyle(fontSize: 12)),
+        if (i < labels.length - 1) const SizedBox(width: 8),
+      ],
+    ]);
+  }
 }

@@ -7,6 +7,7 @@ class MaintenanceRequestModel {
   final String description;
   final String priority;
   final String status;
+  final String? photoPath;
   final DateTime createdAt;
   final DateTime updatedAt;
   const MaintenanceRequestModel(
@@ -18,6 +19,7 @@ class MaintenanceRequestModel {
       required this.description,
       required this.priority,
       required this.status,
+      this.photoPath,
       required this.createdAt,
       required this.updatedAt});
   factory MaintenanceRequestModel.fromJson(Map<String, dynamic> j) =>
@@ -30,6 +32,7 @@ class MaintenanceRequestModel {
         description: j['description'] as String,
         priority: j['priority'] as String,
         status: j['status'] as String,
+        photoPath: j['photo_path'] as String?,
         createdAt: DateTime.parse(j['created_at'] as String),
         updatedAt: DateTime.parse(j['updated_at'] as String),
       );
@@ -42,6 +45,7 @@ class MaintenanceRequestModel {
         'description': description,
         'priority': priority,
         'status': status,
+        'photo_path': photoPath,
         'created_at': createdAt.toIso8601String(),
         'updated_at': updatedAt.toIso8601String(),
       };

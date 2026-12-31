@@ -20,6 +20,10 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
   final _addressCtrl = TextEditingController();
   final _rentCtrl = TextEditingController();
   final _depositCtrl = TextEditingController();
+  final _cityCtrl = TextEditingController();
+  final _districtCtrl = TextEditingController();
+  final _latCtrl = TextEditingController();
+  final _lngCtrl = TextEditingController();
   bool _loading = false;
   String? _errorMsg;
 
@@ -29,6 +33,10 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
     _addressCtrl.dispose();
     _rentCtrl.dispose();
     _depositCtrl.dispose();
+    _cityCtrl.dispose();
+    _districtCtrl.dispose();
+    _latCtrl.dispose();
+    _lngCtrl.dispose();
     super.dispose();
   }
 
@@ -51,6 +59,12 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
             landlordId: landlordId,
             title: _nameCtrl.text.trim(),
             addressLine: _addressCtrl.text.trim(),
+            city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
+            district: _districtCtrl.text.trim().isEmpty
+                ? null
+                : _districtCtrl.text.trim(),
+            latitude: double.tryParse(_latCtrl.text.trim()),
+            longitude: double.tryParse(_lngCtrl.text.trim()),
             monthlyRent: num.parse(_rentCtrl.text.trim()),
             securityDeposit: num.tryParse(_depositCtrl.text.trim()) ?? 0,
             availabilityStatus: 'available',
@@ -135,6 +149,73 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
                         labelText: 'Security Deposit (Rs., optional)',
                         prefixIcon: Icon(Icons.savings_outlined)),
                     validator: Validators.depositAmount,
+                  ),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _cityCtrl,
+                        decoration: const InputDecoration(
+                            labelText: 'City / area (e.g. Baneshwor)',
+                            prefixIcon: Icon(Icons.location_city_outlined)),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _districtCtrl,
+                        decoration: const InputDecoration(
+                            labelText: 'District',
+                            prefixIcon: Icon(Icons.map_outlined)),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _latCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true, signed: true),
+                        decoration: const InputDecoration(
+                            labelText: 'Latitude (optional)',
+                            hintText: '27.6915'),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return null;
+                          final n = double.tryParse(v.trim());
+                          return (n == null || n < -90 || n > 90)
+                              ? 'Enter a latitude between -90 and 90'
+                              : null;
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _lngCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true, signed: true),
+                        decoration: const InputDecoration(
+                            labelText: 'Longitude (optional)',
+                            hintText: '85.3370'),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return null;
+                          final n = double.tryParse(v.trim());
+                          return (n == null || n < -180 || n > 180)
+                              ? 'Enter a longitude between -180 and 180'
+                              : null;
+                        },
+                      ),
+                    ),
+                  ]),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Tip: in Google Maps, long-press your home and copy '
+                      'the coordinates. With coordinates, tenants get an '
+                      'Open in Maps button and nearby search works.',
+                      style: TextStyle(fontSize: 12),
+                    ),
                   ),
                   const SizedBox(height: 24),
                   ElevatedButton(

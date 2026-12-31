@@ -27,7 +27,11 @@ class PaymentRepositoryImpl {
   /// Records a payment as *pending verification*. Only landlord/admin can
   /// mark it paid (enforced by RLS + trigger); tenant cannot self-confirm.
   Future<Result<void, Failure>> makePayment(
-      {required String leaseId, required num amount, String note = ''}) async {
+      {required String leaseId,
+      required num amount,
+      String note = '',
+      String method = 'other',
+      String? proofPath}) async {
     try {
       final uid = SupabaseService.currentUser?.id;
       if (uid == null) {
@@ -67,7 +71,7 @@ class PaymentRepositoryImpl {
               '(max Rs ${cap.toStringAsFixed(0)}).'
         }));
       }
-      await SupabaseService.client.from('payments').insert({
+      final row = <String, dynamic>{
         'lease_id': leaseId,
         'tenant_id': uid,
         'amount': amount,
@@ -75,7 +79,28 @@ class PaymentRepositoryImpl {
         'due_date': DateTime.now().toIso8601String().split('T').first,
         'payment_status': 'pending',
         if (note.trim().isNotEmpty) 'transaction_reference': note.trim(),
-      });
+        // Static-QR method/proof (migration 20261231070000). The
+        // reference note also carries the method label so the
+        // landlord can see it even before that migration lands.
+        'payment_method': method,
+        if (proofPath != null && proofPath.isNotEmpty)
+          'payment_proof_path': proofPath,
+      };
+      try {
+        await SupabaseService.client.from('payments').insert(row);
+      } catch (e) {
+        final t = e.toString();
+        final missingColumn = t.contains('PGRST204') ||
+            t.contains('42703') ||
+            t.contains('payment_method') ||
+            t.contains('payment_proof_path');
+        if (!missingColumn) rethrow;
+        // Pre-migration database: record the payment the old way
+        // rather than losing it; method stays in the note.
+        row.remove('payment_method');
+        row.remove('payment_proof_path');
+        await SupabaseService.client.from('payments').insert(row);
+      }
       return const Result.success(null);
     } catch (e, st) {
       return Result.failure(ErrorMapper.mapError(e, st));

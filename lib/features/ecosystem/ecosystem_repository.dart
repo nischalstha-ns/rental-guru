@@ -180,7 +180,10 @@ class EcosystemRepository {
       num ratePerUnit = 0,
       num fixedCharge = 0,
       DateTime? dueDate,
-      String? note}) async {
+      String? note,
+      num? previousReading,
+      num? currentReading,
+      String? meterPhotoPath}) async {
     final err = (!['electricity', 'water', 'internet', 'gas', 'waste', 'other']
                 .contains(utilityType)
             ? 'Unknown utility type.'
@@ -191,7 +194,7 @@ class EcosystemRepository {
         _boundText(periodLabel, 50, 'Period') ??
         _boundText(note, 2000, 'Note');
     if (err != null) return Result.failure(Failure.validation({'x': err}));
-    return _insert('utility_bills', {
+    final payload = <String, dynamic>{
       'utility_type': utilityType,
       'property_id': propertyId,
       'period_label': periodLabel?.trim(),
@@ -201,7 +204,23 @@ class EcosystemRepository {
       'status': 'unpaid',
       'due_date': dueDate?.toIso8601String().split('T').first,
       'note': note?.trim(),
-    });
+      if (previousReading != null) 'previous_reading': previousReading,
+      if (currentReading != null) 'current_reading': currentReading,
+      if (meterPhotoPath != null) 'meter_photo_path': meterPhotoPath,
+    };
+    final result = await _insert('utility_bills', payload);
+    // Pre-migration database: retry without meter columns so the
+    // bill itself is never lost.
+    if (result.isFailure &&
+        (previousReading != null ||
+            currentReading != null ||
+            meterPhotoPath != null)) {
+      payload.remove('previous_reading');
+      payload.remove('current_reading');
+      payload.remove('meter_photo_path');
+      return _insert('utility_bills', payload);
+    }
+    return result;
   }
 
   /// Record a (partial or full) utility payment; status is derived.

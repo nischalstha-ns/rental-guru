@@ -6,6 +6,8 @@ import '../../../../core/utils/error_mapper.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../domain/providers/property_provider.dart';
+import '../../../better/better_repository.dart';
+import '../../../better/better_widgets.dart';
 
 /// Landlord assigns a property manager (`/landlord/properties/:id/
 /// assign-manager`, audit §3.4 — route and writer were both missing, so
@@ -167,27 +169,156 @@ class ManagerInspectionsScreen extends ConsumerWidget {
   }
 }
 
-/// Property images/documents routes exist so deep links do not crash;
-/// upload is not built yet and this screen claims no data.
-class PropertyExtrasScreen extends StatelessWidget {
+/// Property photos (`/landlord/properties/:id/images`): real upload
+/// to the property-images bucket + properties_images rows, primary
+/// photo selection and delete. Documents kind stays honest: lease
+/// documents live in Manage > Agreements.
+class PropertyExtrasScreen extends ConsumerStatefulWidget {
   const PropertyExtrasScreen(
       {super.key, required this.propertyId, required this.kind});
   final String propertyId;
   final String kind;
 
   @override
+  ConsumerState<PropertyExtrasScreen> createState() =>
+      _PropertyExtrasScreenState();
+}
+
+class _PropertyExtrasScreenState extends ConsumerState<PropertyExtrasScreen> {
+  bool _busy = false;
+
+  Future<void> _upload() async {
+    final bytes = await pickPhotoBytes(context, title: 'Property photo');
+    if (bytes == null || !mounted) return;
+    setState(() => _busy = true);
+    final existing =
+        ref.read(propertyPhotosProvider(widget.propertyId)).valueOrNull ??
+            const [];
+    final result = await ref.read(betterRepositoryProvider).uploadPropertyPhoto(
+        widget.propertyId, bytes,
+        makePrimary: existing.isEmpty);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    result.fold(
+      (l) =>
+          AppToast.error(ErrorMapper.friendly(l), title: 'Photo upload failed'),
+      (_) {
+        ref.invalidate(propertyPhotosProvider(widget.propertyId));
+        AppToast.success('Property photo uploaded.', title: 'Photo added');
+      },
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('Property $kind')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'Property $kind upload is not available yet. '
-            'No $kind have been uploaded for this property.',
-            textAlign: TextAlign.center,
+    if (widget.kind != 'images') {
+      return Scaffold(
+        appBar: AppBar(title: Text('Property ${widget.kind}')),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Lease/agreement documents live in Manage > Agreements. '
+              'No separate property documents are stored here.',
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
+      );
+    }
+    final photos = ref.watch(propertyPhotosProvider(widget.propertyId));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Property Photos')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _busy ? null : _upload,
+        icon: _busy
+            ? const SizedBox(
+                height: 18,
+                width: 18,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.add_a_photo_outlined),
+        label: const Text('Add photo'),
+      ),
+      body: photos.when(
+        data: (items) => items.isEmpty
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                      'No photos yet. Add the first photo — it becomes '
+                      'the cover photo tenants see.',
+                      textAlign: TextAlign.center),
+                ),
+              )
+            : GridView.builder(
+                padding: const EdgeInsets.all(14),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 260,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 4 / 3),
+                itemCount: items.length,
+                itemBuilder: (_, i) {
+                  final photo = items[i];
+                  return Stack(fit: StackFit.expand, children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.network(
+                        ref
+                            .read(betterRepositoryProvider)
+                            .publicImageUrl(photo.filePath),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          child: const Icon(Icons.broken_image_outlined),
+                        ),
+                      ),
+                    ),
+                    if (photo.isPrimary)
+                      const Positioned(
+                        left: 8,
+                        top: 8,
+                        child: Chip(
+                            label: Text('Cover'),
+                            visualDensity: VisualDensity.compact),
+                      ),
+                    Positioned(
+                      right: 4,
+                      top: 4,
+                      child: IconButton.filledTonal(
+                        tooltip: 'Delete photo',
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                setState(() => _busy = true);
+                                final result = await ref
+                                    .read(betterRepositoryProvider)
+                                    .deletePropertyPhoto(photo);
+                                if (!mounted) return;
+                                setState(() => _busy = false);
+                                result.fold(
+                                  (l) => AppToast.error(ErrorMapper.friendly(l),
+                                      title: 'Photo not deleted'),
+                                  (_) {
+                                    ref.invalidate(propertyPhotosProvider(
+                                        widget.propertyId));
+                                    AppToast.success('Photo deleted.',
+                                        title: 'Deleted');
+                                  },
+                                );
+                              },
+                      ),
+                    ),
+                  ]);
+                },
+              ),
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ErrorView.fromError(e,
+            onRetry: () =>
+                ref.invalidate(propertyPhotosProvider(widget.propertyId))),
       ),
     );
   }

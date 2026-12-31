@@ -57,3 +57,17 @@ Future<bool> printHtmlDocument(String htmlContent) async {
     return false;
   }
 }
+
+/// Open an external https link (WhatsApp / Maps) in a new tab.
+/// Only https URLs are opened; anything else returns false so the
+/// caller can fall back to copying.
+Future<bool> openExternalUrl(String url) async {
+  try {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https') return false;
+    final win = html.window.open(url, '_blank');
+    return win.closed != true;
+  } catch (_) {
+    return false;
+  }
+}

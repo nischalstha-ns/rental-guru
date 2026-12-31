@@ -28,7 +28,8 @@ class MaintenanceRepositoryImpl {
       {required String description,
       required String priority,
       String? title,
-      String? propertyId}) async {
+      String? propertyId,
+      String? photoPath}) async {
     try {
       final uid = SupabaseService.currentUser?.id;
       if (uid == null) {
@@ -63,7 +64,7 @@ class MaintenanceRepositoryImpl {
       final cleanTitle = (title == null || title.trim().isEmpty)
           ? description.trim().split('\n').first
           : title.trim();
-      await SupabaseService.client.from('maintenance_requests').insert({
+      final payload = <String, dynamic>{
         'property_id': propId,
         'tenant_id': uid,
         'title':
@@ -71,7 +72,20 @@ class MaintenanceRepositoryImpl {
         'description': description.trim(),
         'priority': priority == 'emergency' ? 'urgent' : priority,
         'status': 'open',
-      });
+        if (photoPath != null) 'photo_path': photoPath,
+      };
+      try {
+        await SupabaseService.client
+            .from('maintenance_requests')
+            .insert(payload);
+      } catch (e) {
+        // Pre-migration database without photo_path: keep the request.
+        if (photoPath == null) rethrow;
+        payload.remove('photo_path');
+        await SupabaseService.client
+            .from('maintenance_requests')
+            .insert(payload);
+      }
       return const Result.success(null);
     } catch (e, st) {
       return Result.failure(ErrorMapper.mapError(e, st));

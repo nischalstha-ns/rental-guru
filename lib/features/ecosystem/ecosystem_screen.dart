@@ -15,6 +15,9 @@ import '../properties/domain/providers/property_provider.dart';
 import 'ecosystem_logic.dart';
 import 'ecosystem_models.dart';
 import 'ecosystem_repository.dart';
+import '../better/better_logic.dart';
+import '../better/better_repository.dart';
+import '../better/better_widgets.dart';
 
 /// Ecosystem hub ("Manage"): multi-property overview + financial
 /// reports, buildings/rooms, utility bills, expense/income ledger,
@@ -77,6 +80,156 @@ class EcosystemScreen extends ConsumerWidget {
   }
 
   num _n(String? s) => num.tryParse((s ?? '').replaceAll(',', '')) ?? 0;
+
+  /// Meter reading: previous + current reading calculates units and
+  /// total live; optional meter photo is uploaded as proof.
+  Future<void> _meterBill(BuildContext context, WidgetRef ref,
+      EcosystemRepository repo, String? propertyId) async {
+    final ctrls = {
+      'type': TextEditingController(text: 'electricity'),
+      'period': TextEditingController(),
+      'previous': TextEditingController(),
+      'current': TextEditingController(),
+      'rate': TextEditingController(),
+      'fixed': TextEditingController(text: '0'),
+    };
+    List<int>? photoBytes;
+    String? error;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setState) {
+          final calc = meterCalculation(
+            previousReading: _n(ctrls['previous']!.text),
+            currentReading: _n(ctrls['current']!.text),
+            ratePerUnit: _n(ctrls['rate']!.text),
+            fixedCharge: _n(ctrls['fixed']!.text),
+          );
+          Widget field(String key, String label, {bool number = true}) =>
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TextField(
+                  controller: ctrls[key],
+                  keyboardType: number
+                      ? const TextInputType.numberWithOptions(decimal: true)
+                      : TextInputType.text,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(labelText: label),
+                ),
+              );
+          return AlertDialog(
+            title: const Text('Meter reading bill'),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                field(
+                    'type', 'Type: electricity/water/internet/gas/waste/other',
+                    number: false),
+                field('period', 'Period (e.g. Poush 2083)', number: false),
+                field('previous', 'Previous meter reading'),
+                field('current', 'Current meter reading'),
+                field('rate', 'Rate per unit (Rs)'),
+                field('fixed', 'Fixed charge (Rs)'),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    calc.error ??
+                        '${calc.units} units × ${money(_n(ctrls['rate']!.text))}'
+                            ' + ${money(_n(ctrls['fixed']!.text))}'
+                            ' = ${money(calc.total)}',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: calc.error == null
+                            ? null
+                            : Theme.of(dialogContext).colorScheme.error),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  icon: Icon(photoBytes == null
+                      ? Icons.add_a_photo_outlined
+                      : Icons.check_circle_outline),
+                  label: Text(photoBytes == null
+                      ? 'Add meter photo (optional)'
+                      : 'Meter photo selected'),
+                  onPressed: () async {
+                    final bytes = await pickPhotoBytes(dialogContext,
+                        title: 'Meter photo');
+                    if (bytes != null) {
+                      setState(() => photoBytes = bytes);
+                    }
+                  },
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(error!,
+                        style: TextStyle(
+                            color: Theme.of(dialogContext).colorScheme.error)),
+                  ),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () {
+                  if (calc.error != null) {
+                    setState(() => error = calc.error);
+                    return;
+                  }
+                  Navigator.pop(dialogContext, true);
+                },
+                child: const Text('Save bill'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final calc = meterCalculation(
+      previousReading: _n(ctrls['previous']!.text),
+      currentReading: _n(ctrls['current']!.text),
+      ratePerUnit: _n(ctrls['rate']!.text),
+      fixedCharge: _n(ctrls['fixed']!.text),
+    );
+    if (calc.error != null) {
+      AppToast.error(calc.error!, title: 'Check meter reading');
+      return;
+    }
+    String? photoPath;
+    if (photoBytes != null) {
+      final uploaded = await ref
+          .read(betterRepositoryProvider)
+          .uploadEvidencePhoto('meter', photoBytes!);
+      photoPath = uploaded.fold((l) {
+        AppToast.warning(
+            'Meter photo could not upload; bill will save without it.',
+            title: 'Photo');
+        return null;
+      }, (path) => path);
+    }
+    if (!context.mounted) return;
+    await _run(
+        context,
+        ref,
+        repo.addUtilityBill(
+          utilityType: ctrls['type']!.text.trim().toLowerCase(),
+          propertyId: propertyId,
+          periodLabel: ctrls['period']!.text.trim().isEmpty
+              ? null
+              : ctrls['period']!.text.trim(),
+          units: calc.units,
+          ratePerUnit: _n(ctrls['rate']!.text),
+          fixedCharge: _n(ctrls['fixed']!.text),
+          dueDate: DateTime.now().add(const Duration(days: 7)),
+          previousReading: _n(ctrls['previous']!.text),
+          currentReading: _n(ctrls['current']!.text),
+          meterPhotoPath: photoPath,
+        ),
+        'Meter bill added: ${calc.units} units, ${money(calc.total)}.');
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -302,36 +455,44 @@ class EcosystemScreen extends ConsumerWidget {
               ]),
               // Utilities
               list([
-                FilledButton.icon(
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add utility bill'),
-                    onPressed: () async {
-                      final v = await _form(context, 'Add utility bill', [
-                        (
-                          'type',
-                          'Type: electricity/water/internet/gas/waste/other',
-                          false
-                        ),
-                        ('period', 'Period (e.g. 2026-12)', false),
-                        ('units', 'Units used', true),
-                        ('rate', 'Rate per unit (Rs)', true),
-                        ('fixed', 'Fixed charge (Rs)', true),
-                      ]);
-                      if (v == null || !context.mounted) return;
-                      await _run(
-                          context,
-                          ref,
-                          repo.addUtilityBill(
-                              utilityType: (v['type'] ?? 'other').toLowerCase(),
-                              propertyId: properties.firstOrNull?.id,
-                              periodLabel: v['period'],
-                              units: _n(v['units']),
-                              ratePerUnit: _n(v['rate']),
-                              fixedCharge: _n(v['fixed']),
-                              dueDate:
-                                  DateTime.now().add(const Duration(days: 7))),
-                          'Utility bill added.');
-                    }),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  FilledButton.icon(
+                      icon: const Icon(Icons.speed_outlined),
+                      label: const Text('Meter reading bill'),
+                      onPressed: () => _meterBill(
+                          context, ref, repo, properties.firstOrNull?.id)),
+                  OutlinedButton.icon(
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add utility bill'),
+                      onPressed: () async {
+                        final v = await _form(context, 'Add utility bill', [
+                          (
+                            'type',
+                            'Type: electricity/water/internet/gas/waste/other',
+                            false
+                          ),
+                          ('period', 'Period (e.g. 2026-12)', false),
+                          ('units', 'Units used', true),
+                          ('rate', 'Rate per unit (Rs)', true),
+                          ('fixed', 'Fixed charge (Rs)', true),
+                        ]);
+                        if (v == null || !context.mounted) return;
+                        await _run(
+                            context,
+                            ref,
+                            repo.addUtilityBill(
+                                utilityType:
+                                    (v['type'] ?? 'other').toLowerCase(),
+                                propertyId: properties.firstOrNull?.id,
+                                periodLabel: v['period'],
+                                units: _n(v['units']),
+                                ratePerUnit: _n(v['rate']),
+                                fixedCharge: _n(v['fixed']),
+                                dueDate: DateTime.now()
+                                    .add(const Duration(days: 7))),
+                            'Utility bill added.');
+                      }),
+                ]),
                 if (data.utilityBills.isEmpty) empty('No utility bills yet.'),
                 for (final b in data.utilityBills)
                   Card(
@@ -340,7 +501,17 @@ class EcosystemScreen extends ConsumerWidget {
                     title: Text(
                         '${b.utilityType} ${b.periodLabel ?? ''} · ${money(b.total)}'),
                     subtitle: Text(
-                        '${b.units} × ${money(b.ratePerUnit)} + ${money(b.fixedCharge)} · paid ${money(b.amountPaid)} · balance ${money(b.balance)}${b.isOverdue ? ' · OVERDUE' : ''}'),
+                        '${b.previousReading != null && b.currentReading != null ? 'Meter ${b.previousReading} → ${b.currentReading} = ' : ''}'
+                        '${b.units} × ${money(b.ratePerUnit)} + ${money(b.fixedCharge)} · paid ${money(b.amountPaid)} · balance ${money(b.balance)}${b.isOverdue ? ' · OVERDUE' : ''}'
+                        '${b.meterPhotoPath != null ? ' · meter photo saved' : ''}'),
+                    onTap: b.meterPhotoPath == null
+                        ? null
+                        : () => openOrCopyLink(
+                            context,
+                            ref
+                                .read(betterRepositoryProvider)
+                                .publicImageUrl(b.meterPhotoPath!),
+                            label: 'Meter photo'),
                     trailing: b.balance > 0
                         ? TextButton(
                             child: const Text('Pay'),

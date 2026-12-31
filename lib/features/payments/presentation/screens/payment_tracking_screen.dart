@@ -12,6 +12,9 @@ import '../../../payments/domain/providers/payment_provider.dart';
 import '../../../properties/domain/providers/property_provider.dart';
 import '../../../auth/domain/providers/auth_provider.dart';
 import '../../receipt.dart';
+import '../../../better/better_logic.dart';
+import '../../../better/better_repository.dart';
+import '../../../better/better_widgets.dart';
 
 export '../../receipt.dart' show paymentReceiptText;
 
@@ -44,10 +47,36 @@ class PaymentTrackingScreen extends ConsumerWidget {
               )
             : RefreshIndicator(
                 onRefresh: () async => ref.refresh(paymentListProvider.future),
-                child: ListView.builder(
-                    padding: const EdgeInsets.all(8),
-                    itemCount: d.length,
-                    itemBuilder: (_, i) => PaymentCard(payment: d[i])),
+                child: ListView(
+                  padding: const EdgeInsets.all(8),
+                  children: [
+                    MonthlyTotalsChart(
+                        title: 'Monthly income (paid rent)',
+                        totals: monthlyPaidTotals(d)),
+                    if (overduePayments(d).isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                        child: Text(
+                            'Overdue (${overduePayments(d).length}) — '
+                            '${betterMoney(overduePayments(d).fold<num>(0, (s, p) => s + p.amount))}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800)),
+                      ),
+                      for (final p in overduePayments(d))
+                        PaymentCard(payment: p),
+                      const Divider(height: 28),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('All payments',
+                            style: TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+                    ],
+                    for (final p in d) PaymentCard(payment: p),
+                  ],
+                ),
               ),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorView.fromError(e,
@@ -92,7 +121,23 @@ class PaymentCard extends ConsumerWidget {
             subtitle:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
-                  '${payment.dueDate.toString().split(' ').first} | ${payment.paymentType.capitalize()} · tap for receipt'),
+                  '${adBsLabel(payment.dueDate)} | ${payment.paymentType.capitalize()}'
+                  '${payment.paymentMethod != null ? ' · ${PayMethod.fromCode(payment.paymentMethod).label}' : ''}'
+                  ' · tap for receipt'),
+              if (payment.paymentProofPath != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.image_outlined, size: 18),
+                    label: const Text('View payment proof'),
+                    onPressed: () => openOrCopyLink(
+                        context,
+                        ref
+                            .read(betterRepositoryProvider)
+                            .publicImageUrl(payment.paymentProofPath!),
+                        label: 'Payment proof'),
+                  ),
+                ),
               // Landlord/admin only: confirm a pending payment as
               // paid (tenant cannot self-confirm; DB enforces too).
               if (!isPaid &&

@@ -17,6 +17,8 @@ import '../leases/domain/providers/lease_provider.dart';
 import '../payments/domain/providers/payment_provider.dart';
 import '../properties/domain/providers/property_provider.dart';
 import 'reminders_logic.dart';
+import '../better/better_logic.dart';
+import '../better/better_widgets.dart';
 
 /// Locally remembered "I already reminded them" marks, per user.
 /// (There is no server table for this; it is a personal checklist,
@@ -63,12 +65,31 @@ final _tenantNamesProvider = FutureProvider.autoDispose
   try {
     final data = await SupabaseService.client
         .from('profiles')
-        .select('id, full_name')
+        .select('id, full_name, phone')
         .inFilter('id', ids);
     return {
       for (final row in (data as List))
         if ((row as Map)['full_name']?.toString().trim().isNotEmpty ?? false)
           row['id'].toString(): row['full_name'].toString().trim(),
+    };
+  } catch (_) {
+    return const {};
+  }
+});
+
+final _tenantPhonesProvider = FutureProvider.autoDispose
+    .family<Map<String, String>, String>((ref, idsCsv) async {
+  final ids = idsCsv.split(',').where((s) => s.isNotEmpty).toList();
+  if (ids.isEmpty) return const {};
+  try {
+    final data = await SupabaseService.client
+        .from('profiles')
+        .select('id, phone')
+        .inFilter('id', ids);
+    return {
+      for (final row in (data as List))
+        if ((row as Map)['phone']?.toString().trim().isNotEmpty ?? false)
+          row['id'].toString(): row['phone'].toString().trim(),
     };
   } catch (_) {
     return const {};
@@ -143,6 +164,9 @@ class _RentRemindersScreenState extends ConsumerState<RentRemindersScreen> {
     final names =
         ref.watch(_tenantNamesProvider(tenantIds.join(','))).valueOrNull ??
             const {};
+    final phones =
+        ref.watch(_tenantPhonesProvider(tenantIds.join(','))).valueOrNull ??
+            const {};
     final overdueCount =
         reminders.where((r) => r.bucket == ReminderBucket.overdue).length;
     final overdueTotal = reminders
@@ -184,8 +208,8 @@ class _RentRemindersScreenState extends ConsumerState<RentRemindersScreen> {
                   const SizedBox(height: 4),
                   const Text('Unpaid rent that is overdue or due in the next '
                       '7 days. Copy a ready message and send it from '
-                      'WhatsApp or SMS — Rent Guru cannot message '
-                      'tenants directly.'),
+                      'WhatsApp (direct link when a mobile number is saved) '
+                      'or SMS.'),
                   const SizedBox(height: 16),
                   Wrap(spacing: 12, runSpacing: 12, children: [
                     SizedBox(
@@ -261,6 +285,7 @@ class _RentRemindersScreenState extends ConsumerState<RentRemindersScreen> {
                           _ReminderCard(
                             reminder: r,
                             tenantName: names[r.payment.tenantId],
+                            tenantPhone: phones[r.payment.tenantId],
                             remindedAt: marks[r.payment.id],
                             isTenant: isTenant,
                             onMarkReminded: () async {
@@ -306,12 +331,14 @@ class _RentRemindersScreenState extends ConsumerState<RentRemindersScreen> {
 class _ReminderCard extends StatelessWidget {
   final RentReminder reminder;
   final String? tenantName;
+  final String? tenantPhone;
   final DateTime? remindedAt;
   final bool isTenant;
   final VoidCallback onMarkReminded;
   const _ReminderCard({
     required this.reminder,
     required this.tenantName,
+    this.tenantPhone,
     required this.remindedAt,
     required this.isTenant,
     required this.onMarkReminded,
@@ -320,7 +347,7 @@ class _ReminderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = reminder.payment;
-    final due = p.dueDate.toLocal().toString().split(' ').first;
+    final due = adBsLabel(p.dueDate.toLocal());
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -360,6 +387,23 @@ class _ReminderCard extends StatelessWidget {
               icon: const Icon(Icons.copy),
               label: const Text('Copy reminder'),
             ),
+            if (!isTenant)
+              OutlinedButton.icon(
+                onPressed: () {
+                  final link = whatsappLink(tenantPhone,
+                      reminderMessage(reminder, tenantName: tenantName));
+                  if (link == null) {
+                    AppToast.warning(
+                        'No valid mobile number saved for this '
+                        'tenant. Copy the reminder instead.',
+                        title: 'WhatsApp');
+                  } else {
+                    openOrCopyLink(context, link, label: 'WhatsApp');
+                  }
+                },
+                icon: const Icon(Icons.chat_outlined),
+                label: const Text('WhatsApp'),
+              ),
             OutlinedButton.icon(
               onPressed: onMarkReminded,
               icon: const Icon(Icons.done_all_outlined),
