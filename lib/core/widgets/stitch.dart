@@ -592,11 +592,19 @@ class _AppShellState extends ConsumerState<AppShell> {
           destinations: [
             for (final n in primary)
               NavigationDestination(
-                  icon: Icon(n.icon),
+                  icon: Icon(n.icon,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  selectedIcon: Icon(n.icon,
+                      color:
+                          Theme.of(context).colorScheme.onPrimaryContainer),
                   label: ref.watch(appLanguageProvider).t(n.label)),
             if (!tenantMobile)
               NavigationDestination(
-                  icon: const Icon(Icons.more_horiz),
+                  icon: Icon(Icons.more_horiz,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  selectedIcon: Icon(Icons.more_horiz,
+                      color:
+                          Theme.of(context).colorScheme.onPrimaryContainer),
                   label: ref.watch(appLanguageProvider).t('More')),
           ],
           onDestinationSelected: (i) {

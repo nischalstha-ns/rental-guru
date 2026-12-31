@@ -238,7 +238,15 @@ abstract class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: cs.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        height: 68,
         indicatorColor: cs.primaryContainer,
+        iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
+            size: 24,
+            color: s.contains(WidgetState.selected)
+                ? cs.onPrimaryContainer
+                : cs.onSurfaceVariant)),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
             fontFamily: fontFamily,
@@ -247,7 +255,7 @@ abstract class AppTheme {
                 ? FontWeight.w700
                 : FontWeight.w500,
             color: s.contains(WidgetState.selected)
-                ? AppColors.navy
+                ? cs.primary
                 : cs.onSurfaceVariant)),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
