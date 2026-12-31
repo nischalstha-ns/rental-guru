@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/router/route_names.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/auth_scope.dart';
 import '../../core/services/supabase_service.dart';
 import '../../core/utils/error_mapper.dart';
 import '../../core/widgets/app_toast.dart';
@@ -72,7 +73,7 @@ class MessagesResult {
 /// the other party's name resolved best-effort from `profiles`.
 final messagesProvider =
     FutureProvider.autoDispose<MessagesResult>((ref) async {
-  final uid = SupabaseService.currentUser?.id;
+  final uid = watchAuthUid(ref);
   if (uid == null) return const MessagesResult([]);
   try {
     final data = await SupabaseService.client
@@ -149,8 +150,11 @@ class MessagesScreen extends ConsumerWidget {
       if (message?.id != null) {
         query = query.eq('id', message!.id!);
       }
-      await query;
+      final updated = await query.select('id');
       ref.invalidate(messagesProvider);
+      if (message?.id != null && !affectedRows(updated)) {
+        throw StateError('Message was already read or not found.');
+      }
       if (!silent) {
         AppToast.success(
           message == null
@@ -181,6 +185,7 @@ class MessagesScreen extends ConsumerWidget {
             controller: controller,
             autofocus: true,
             maxLines: 4,
+            maxLength: 2000,
             decoration: const InputDecoration(
               labelText: 'Message',
               hintText: 'Write your reply…',
@@ -200,6 +205,12 @@ class MessagesScreen extends ConsumerWidget {
                       if (body.isEmpty) {
                         AppToast.warning('Please write a message first.',
                             title: 'Empty message');
+                        return;
+                      }
+                      if (body.length > 2000) {
+                        AppToast.warning(
+                            'Message must be 2000 characters or fewer.',
+                            title: 'Message too long');
                         return;
                       }
                       final uid = SupabaseService.currentUser?.id;
